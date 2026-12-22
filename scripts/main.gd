@@ -144,6 +144,8 @@ func _process(delta: float) -> void:
 		return
 
 	_update_match_clock(delta)
+	if game_over:
+		return
 	elixir_timer += delta
 	var elixir_interval := BASE_ELIXIR_INTERVAL / float(elixir_multiplier)
 	while elixir_timer >= elixir_interval:
@@ -164,8 +166,14 @@ func _process(delta: float) -> void:
 		_bot_think()
 
 	_update_team_units(player_units, enemy_units, true, delta)
+	if game_over:
+		return
 	_update_team_units(enemy_units, player_units, false, delta)
+	if game_over:
+		return
 	_update_towers(delta)
+	if game_over:
+		return
 	_update_projectiles(delta)
 	_cleanup_dead_units()
 	_cleanup_dead_towers()
