@@ -5,30 +5,46 @@ const ARENA_LENGTH := 24.0
 const STARTING_ELIXIR := 5
 const MAX_ELIXIR := 10
 const KNIGHT_COST := 3
+const PLAYER_DEPLOY_MIN_Z := 1.0
+const PLAYER_DEPLOY_MAX_Z := 10.5
+const PLAYER_DEPLOY_HALF_WIDTH := 5.2
+const DEPLOY_SNAP_Z := 1.15
+const DRAG_THRESHOLD := 28.0
+const UNIT_SPEED := 1.65
+const UNIT_ATTACK_RANGE := 1.25
+const UNIT_AGGRO_RANGE := 4.0
+const UNIT_DAMAGE := 24.0
+const UNIT_ATTACK_RATE := 0.95
+const TOWER_RANGE := 5.8
+const TOWER_DAMAGE := 16.0
+const TOWER_ATTACK_RATE := 1.15
 
 var elixir := STARTING_ELIXIR
-var player_units: Array[Node3D] = []
-var enemy_units: Array[Node3D] = []
+var bot_elixir := STARTING_ELIXIR
+var player_units: Array[Dictionary] = []
+var enemy_units: Array[Dictionary] = []
+var towers: Array[Dictionary] = []
 var bot_timer := 0.0
 var elixir_timer := 0.0
+var bot_elixir_timer := 0.0
 var elixir_label: Label
 var message_label: Label
 var summon_button: Button
 var arena_camera: Camera3D
+var enemy_zone: MeshInstance3D
+var deploy_marker: MeshInstance3D
+var marker_valid_material: StandardMaterial3D
+var marker_invalid_material: StandardMaterial3D
 var drag_active := false
 var drag_origin := Vector2.ZERO
-
-const PLAYER_DEPLOY_MIN_Z := 1.0
-const PLAYER_DEPLOY_MAX_Z := 10.5
-const PLAYER_DEPLOY_HALF_WIDTH := 5.2
-const DRAG_THRESHOLD := 35.0
+var game_over := false
 
 func _ready() -> void:
 	_build_arena()
 	_build_camera()
 	_build_lighting()
 	_build_ui()
-	message_label.text = "Зажми карту и перетащи на свою половину арены"
+	message_label.text = "Зажми карту и перетащи на свою половину"
 	_update_ui()
 
 func _input(event: InputEvent) -> void:
@@ -37,75 +53,163 @@ func _input(event: InputEvent) -> void:
 			_begin_card_drag(event.position)
 		elif drag_active:
 			_finish_card_drag(event.position)
+	elif event is InputEventScreenDrag:
+		if drag_active:
+			_update_drag_preview(event.position)
 	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
 		if event.pressed:
 			_begin_card_drag(event.position)
 		elif drag_active:
 			_finish_card_drag(event.position)
+	elif event is InputEventMouseMotion and drag_active:
+		_update_drag_preview(event.position)
 
 func _begin_card_drag(screen_position: Vector2) -> void:
-	if summon_button != null and summon_button.get_global_rect().has_point(screen_position):
+	if game_over or summon_button == null:
+		return
+	if summon_button.get_global_rect().has_point(screen_position):
 		drag_active = true
 		drag_origin = screen_position
+		enemy_zone.visible = true
+		deploy_marker.visible = true
+		_update_drag_preview(screen_position)
 
 func _finish_card_drag(screen_position: Vector2) -> void:
 	var was_dragging := drag_origin.distance_to(screen_position) >= DRAG_THRESHOLD
+	if was_dragging:
+		get_viewport().set_input_as_handled()
+		_try_deploy_at_screen(screen_position)
 	drag_active = false
+	enemy_zone.visible = false
+	deploy_marker.visible = false
 	if not was_dragging:
 		return
-	get_viewport().set_input_as_handled()
-	_try_deploy_at_screen(screen_position)
 
-func _try_deploy_at_screen(screen_position: Vector2) -> void:
+func _screen_to_arena(screen_position: Vector2) -> Variant:
 	if arena_camera == null:
-		return
+		return null
 	var ray_origin := arena_camera.project_ray_origin(screen_position)
 	var ray_direction := arena_camera.project_ray_normal(screen_position)
-	var hit = Plane(Vector3.UP, -0.1).intersects_ray(ray_origin, ray_direction)
+	return Plane(Vector3.UP, -0.1).intersects_ray(ray_origin, ray_direction)
+
+func _update_drag_preview(screen_position: Vector2) -> void:
+	var hit = _screen_to_arena(screen_position)
+	if hit == null:
+		deploy_marker.visible = false
+		return
+	var point: Vector3 = hit
+	var snapped_z := clampf(point.z, PLAYER_DEPLOY_MIN_Z, PLAYER_DEPLOY_MAX_Z)
+	var snapped_x := clampf(point.x, -PLAYER_DEPLOY_HALF_WIDTH, PLAYER_DEPLOY_HALF_WIDTH)
+	deploy_marker.position = Vector3(snapped_x, 0.02, snapped_z)
+	deploy_marker.material_override = marker_valid_material if point.z >= PLAYER_DEPLOY_MIN_Z and point.z <= PLAYER_DEPLOY_MAX_Z and absf(point.x) <= PLAYER_DEPLOY_HALF_WIDTH else marker_invalid_material
+	deploy_marker.visible = true
+
+func _try_deploy_at_screen(screen_position: Vector2) -> void:
+	var hit = _screen_to_arena(screen_position)
 	if hit == null:
 		message_label.text = "Не удалось определить место размещения"
 		return
-	var spawn_position: Vector3 = hit
-	if absf(spawn_position.x) > PLAYER_DEPLOY_HALF_WIDTH or spawn_position.z < PLAYER_DEPLOY_MIN_Z or spawn_position.z > PLAYER_DEPLOY_MAX_Z:
-		message_label.text = "Размещать юнитов можно только на своей половине"
+	var point: Vector3 = hit
+	if absf(point.x) > 6.4 or point.z < -12.4 or point.z > 12.4:
+		message_label.text = "Перетащи карту на игровое поле"
 		return
-	_summon_at(spawn_position)
+	var spawn_x := clampf(point.x, -PLAYER_DEPLOY_HALF_WIDTH, PLAYER_DEPLOY_HALF_WIDTH)
+	var spawn_z := clampf(point.z, PLAYER_DEPLOY_MIN_Z, PLAYER_DEPLOY_MAX_Z)
+	if point.z < PLAYER_DEPLOY_MIN_Z:
+		message_label.text = "Чужая территория. Рыцарь размещён у границы."
+	else:
+		message_label.text = "Рыцарь вступил в бой!"
+	_summon_at(Vector3(spawn_x, 0.8, spawn_z))
 
 func _process(delta: float) -> void:
+	if game_over:
+		return
+
 	elixir_timer += delta
 	if elixir_timer >= 1.8:
 		elixir_timer = 0.0
 		elixir = mini(elixir + 1, MAX_ELIXIR)
 		_update_ui()
 
-	bot_timer += delta
-	if bot_timer >= 7.0:
-		bot_timer = 0.0
-		_spawn_unit(false)
+	bot_elixir_timer += delta
+	if bot_elixir_timer >= 2.0:
+		bot_elixir_timer = 0.0
+		bot_elixir = mini(bot_elixir + 1, MAX_ELIXIR)
 
-	_update_units(delta)
+	bot_timer += delta
+	if bot_timer >= 1.0:
+		bot_timer = 0.0
+		_bot_think()
+
+	_update_team_units(player_units, enemy_units, true, delta)
+	_update_team_units(enemy_units, player_units, false, delta)
+	_update_towers(delta)
+	_cleanup_dead_units()
+	_cleanup_dead_towers()
 
 func _build_arena() -> void:
-	_add_box("Ground", Vector3(ARENA_WIDTH, 0.5, ARENA_LENGTH), Vector3(0, -0.35, 0), Color(0.25, 0.48, 0.25))
-	_add_box("River", Vector3(ARENA_WIDTH, 0.12, 1.8), Vector3(0, 0.02, 0), Color(0.12, 0.48, 0.78))
+	_add_box("ArenaGround", Vector3(ARENA_WIDTH, 0.5, ARENA_LENGTH), Vector3(0, -0.35, 0), Color(0.27, 0.48, 0.25))
+	_add_box("BlueSideTint", Vector3(11.85, 0.018, 10.9), Vector3(0, -0.085, 6.45), Color(0.16, 0.32, 0.55, 0.16), true)
+	_add_box("RedSideTint", Vector3(11.85, 0.018, 10.9), Vector3(0, -0.085, -6.45), Color(0.55, 0.16, 0.16, 0.16), true)
+	_add_box("River", Vector3(ARENA_WIDTH, 0.12, 1.8), Vector3(0, -0.005, 0), Color(0.10, 0.42, 0.72))
+	_add_box("RiverShimmer", Vector3(ARENA_WIDTH, 0.012, 0.12), Vector3(0, 0.061, 0), Color(0.38, 0.75, 0.92, 0.65), true)
 
 	for lane_x in [-3.2, 3.2]:
-		_add_box("Bridge", Vector3(2.1, 0.22, 2.4), Vector3(lane_x, 0.15, 0), Color(0.48, 0.31, 0.18))
+		_add_box("Bridge", Vector3(2.15, 0.22, 2.45), Vector3(lane_x, 0.12, 0), Color(0.48, 0.31, 0.18))
+		_add_box("BridgeStripe", Vector3(0.10, 0.025, 2.2), Vector3(lane_x, 0.245, 0), Color(0.68, 0.49, 0.29))
 
-	_add_tower("Blue King Tower", Vector3(0, 0.9, 10.0), Color(0.18, 0.42, 0.9), true)
-	_add_tower("Blue Left Tower", Vector3(-3.8, 0.65, 7.0), Color(0.22, 0.52, 0.95), true)
-	_add_tower("Blue Right Tower", Vector3(3.8, 0.65, 7.0), Color(0.22, 0.52, 0.95), true)
+	_add_box("LeftArenaBorder", Vector3(0.16, 0.32, 24.0), Vector3(-5.98, -0.02, 0), Color(0.34, 0.25, 0.16))
+	_add_box("RightArenaBorder", Vector3(0.16, 0.32, 24.0), Vector3(5.98, -0.02, 0), Color(0.34, 0.25, 0.16))
+	_add_box("TopArenaBorder", Vector3(12.0, 0.32, 0.16), Vector3(0, -0.02, -11.98), Color(0.34, 0.25, 0.16))
+	_add_box("BottomArenaBorder", Vector3(12.0, 0.32, 0.16), Vector3(0, -0.02, 11.98), Color(0.34, 0.25, 0.16))
 
-	_add_tower("Red King Tower", Vector3(0, 0.9, -10.0), Color(0.85, 0.2, 0.18), false)
-	_add_tower("Red Left Tower", Vector3(-3.8, 0.65, -7.0), Color(0.95, 0.32, 0.24), false)
-	_add_tower("Red Right Tower", Vector3(3.8, 0.65, -7.0), Color(0.95, 0.32, 0.24), false)
+	_add_tower("Blue King Tower", Vector3(0, 0, 10.0), Color(0.18, 0.42, 0.9), true, true)
+	_add_tower("Blue Left Tower", Vector3(-3.8, 0, 7.0), Color(0.22, 0.52, 0.95), true, false)
+	_add_tower("Blue Right Tower", Vector3(3.8, 0, 7.0), Color(0.22, 0.52, 0.95), true, false)
+	_add_tower("Red King Tower", Vector3(0, 0, -10.0), Color(0.85, 0.2, 0.18), false, true)
+	_add_tower("Red Left Tower", Vector3(-3.8, 0, -7.0), Color(0.95, 0.32, 0.24), false, false)
+	_add_tower("Red Right Tower", Vector3(3.8, 0, -7.0), Color(0.95, 0.32, 0.24), false, false)
+
+	enemy_zone = MeshInstance3D.new()
+	enemy_zone.name = "EnemyNoDeployZone"
+	var zone_mesh := BoxMesh.new()
+	zone_mesh.size = Vector3(11.85, 0.025, 10.9)
+	enemy_zone.mesh = zone_mesh
+	var zone_material := StandardMaterial3D.new()
+	zone_material.albedo_color = Color(1.0, 0.08, 0.08, 0.30)
+	zone_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	zone_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	enemy_zone.material_override = zone_material
+	enemy_zone.position = Vector3(0, -0.045, -6.45)
+	enemy_zone.visible = false
+	add_child(enemy_zone)
+
+	deploy_marker = MeshInstance3D.new()
+	deploy_marker.name = "DeployPreview"
+	var marker_mesh := CylinderMesh.new()
+	marker_mesh.top_radius = 0.65
+	marker_mesh.bottom_radius = 0.65
+	marker_mesh.height = 0.045
+	deploy_marker.mesh = marker_mesh
+	marker_valid_material = StandardMaterial3D.new()
+	marker_valid_material.albedo_color = Color(0.20, 0.95, 0.35, 0.72)
+	marker_valid_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	marker_valid_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	marker_invalid_material = StandardMaterial3D.new()
+	marker_invalid_material.albedo_color = Color(1.0, 0.12, 0.12, 0.85)
+	marker_invalid_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	marker_invalid_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	deploy_marker.material_override = marker_valid_material
+	deploy_marker.visible = false
+	add_child(deploy_marker)
 
 func _build_camera() -> void:
 	arena_camera = Camera3D.new()
-	arena_camera.position = Vector3(0, 25, 20)
-	arena_camera.look_at(Vector3.ZERO, Vector3.UP)
+	arena_camera.name = "ArenaCamera"
+	arena_camera.position = Vector3(0, 28, 23)
+	arena_camera.look_at(Vector3(0, 0, 0), Vector3.UP)
 	arena_camera.projection = Camera3D.PROJECTION_ORTHOGONAL
-	arena_camera.size = 26.0
+	arena_camera.size = 27.0
 	arena_camera.current = true
 	add_child(arena_camera)
 
@@ -129,42 +233,46 @@ func _build_ui() -> void:
 	add_child(layer)
 
 	var panel := PanelContainer.new()
-	panel.anchor_left = 0.05
-	panel.anchor_right = 0.95
-	panel.anchor_top = 0.91
+	panel.anchor_left = 0.04
+	panel.anchor_right = 0.96
+	panel.anchor_top = 0.905
 	panel.anchor_bottom = 0.99
 	layer.add_child(panel)
 
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 18)
+	row.add_theme_constant_override("separation", 14)
 	panel.add_child(row)
 
 	elixir_label = Label.new()
 	elixir_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	elixir_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	elixir_label.add_theme_font_size_override("font_size", 24)
+	elixir_label.add_theme_font_size_override("font_size", 23)
 	row.add_child(elixir_label)
 
 	summon_button = Button.new()
 	summon_button.text = "Рыцарь · 3"
-	summon_button.custom_minimum_size = Vector2(190, 64)
+	summon_button.custom_minimum_size = Vector2(190, 72)
+	summon_button.add_theme_font_size_override("font_size", 22)
 	summon_button.pressed.connect(_on_summon_pressed)
 	row.add_child(summon_button)
 
 	message_label = Label.new()
-	message_label.anchor_left = 0.05
-	message_label.anchor_right = 0.95
-	message_label.anchor_top = 0.84
-	message_label.anchor_bottom = 0.9
+	message_label.anchor_left = 0.04
+	message_label.anchor_right = 0.96
+	message_label.anchor_top = 0.835
+	message_label.anchor_bottom = 0.90
 	message_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	message_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	message_label.add_theme_font_size_override("font_size", 18)
 	layer.add_child(message_label)
 
 func _on_summon_pressed() -> void:
+	if game_over:
+		return
 	if elixir < KNIGHT_COST:
 		message_label.text = "Недостаточно эликсира"
 		return
-	message_label.text = "Рыцарь выбран. Перетащи карту на свою половину арены."
+	message_label.text = "Карта выбрана. Зажми её и перетащи на арену."
 
 func _summon_at(spawn_position: Vector3) -> void:
 	if elixir < KNIGHT_COST:
@@ -172,41 +280,203 @@ func _summon_at(spawn_position: Vector3) -> void:
 		return
 	elixir -= KNIGHT_COST
 	_spawn_unit(true, spawn_position)
-	message_label.text = "Рыцарь вступил в бой!"
 	_update_ui()
 
-func _spawn_unit(is_player: bool, spawn_position: Vector3 = Vector3.ZERO) -> void:
+func _spawn_unit(is_player: bool, spawn_position: Vector3) -> void:
 	var unit := MeshInstance3D.new()
+	unit.name = "BlueKnight" if is_player else "RedRaider"
 	var mesh := CapsuleMesh.new()
 	mesh.radius = 0.42
 	mesh.height = 1.35
 	unit.mesh = mesh
 	var material := StandardMaterial3D.new()
-	material.albedo_color = Color(0.2, 0.55, 1.0) if is_player else Color(0.95, 0.25, 0.2)
+	material.albedo_color = Color(0.20, 0.55, 1.0) if is_player else Color(0.95, 0.25, 0.20)
 	material.roughness = 0.82
 	unit.material_override = material
-	if is_player:
-		if spawn_position == Vector3.ZERO:
-			unit.position = Vector3(randf_range(-3.5, 3.5), 0.8, 8.0)
-		else:
-			unit.position = Vector3(spawn_position.x, 0.8, spawn_position.z)
-	else:
-		unit.position = Vector3(randf_range(-3.5, 3.5), 0.8, -8.0)
+	unit.position = spawn_position
 	add_child(unit)
+
+	var unit_data: Dictionary = {
+		"node": unit,
+		"hp": 160.0,
+		"max_hp": 160.0,
+		"team": "blue" if is_player else "red",
+		"cooldown": 0.25,
+		"damage": UNIT_DAMAGE,
+		"speed": UNIT_SPEED,
+		"dead": false
+	}
 	if is_player:
-		player_units.append(unit)
+		player_units.append(unit_data)
 	else:
-		enemy_units.append(unit)
+		enemy_units.append(unit_data)
 
-func _update_units(delta: float) -> void:
-	for unit in player_units:
-		if is_instance_valid(unit):
-			unit.position.z -= 1.4 * delta
-	for unit in enemy_units:
-		if is_instance_valid(unit):
-			unit.position.z += 1.4 * delta
+func _bot_think() -> void:
+	if bot_elixir < KNIGHT_COST:
+		return
+	var lane_x := -3.2 if randf() < 0.5 else 3.2
+	var nearest_distance := INF
+	for data in player_units:
+		if bool(data.get("dead", false)):
+			continue
+		var node: Node3D = data["node"]
+		if not is_instance_valid(node):
+			continue
+		var distance := node.position.distance_to(Vector3(0, 0, -8))
+		if distance < nearest_distance:
+			nearest_distance = distance
+			lane_x = -3.2 if node.position.x < 0.0 else 3.2
+	bot_elixir -= KNIGHT_COST
+	_spawn_unit(false, Vector3(lane_x, 0.8, -8.0))
+	bot_timer = -2.0
 
-func _add_tower(tower_name: String, tower_position: Vector3, color: Color, is_player: bool) -> void:
+func _update_team_units(own_units: Array[Dictionary], opposing_units: Array[Dictionary], is_player: bool, delta: float) -> void:
+	for i in range(own_units.size()):
+		var data: Dictionary = own_units[i]
+		if bool(data.get("dead", false)):
+			continue
+		var node: Node3D = data["node"]
+		if not is_instance_valid(node):
+			data["dead"] = true
+			own_units[i] = data
+			continue
+
+		data["cooldown"] = maxf(float(data["cooldown"]) - delta, 0.0)
+		var target_index := _nearest_living_unit(opposing_units, node.position, UNIT_AGGRO_RANGE)
+		var target_position := Vector3.ZERO
+		var target_is_unit := target_index >= 0
+		if target_is_unit:
+			var target_node: Node3D = opposing_units[target_index]["node"]
+			target_position = target_node.position
+		else:
+			var tower_index := _nearest_living_tower(not is_player, node.position)
+			if tower_index < 0:
+				own_units[i] = data
+				continue
+			var target_tower: Node3D = towers[tower_index]["node"]
+			target_position = target_tower.position
+
+		var distance := Vector2(node.position.x, node.position.z).distance_to(Vector2(target_position.x, target_position.z))
+		var attack_range := UNIT_ATTACK_RANGE if target_is_unit else 1.55
+		if distance <= attack_range:
+			if float(data["cooldown"]) <= 0.0:
+				data["cooldown"] = UNIT_ATTACK_RATE
+				if target_is_unit:
+					_damage_unit(opposing_units, target_index, float(data["damage"]))
+				else:
+					_damage_tower(_nearest_living_tower(not is_player, node.position), float(data["damage"]))
+		else:
+			var direction := Vector3(target_position.x - node.position.x, 0.0, target_position.z - node.position.z)
+			if direction.length() > 0.01:
+				node.position += direction.normalized() * float(data["speed"]) * delta
+		own_units[i] = data
+
+func _nearest_living_unit(unit_list: Array[Dictionary], from_position: Vector3, max_distance: float) -> int:
+	var best_index := -1
+	var best_distance := max_distance
+	for i in range(unit_list.size()):
+		var data: Dictionary = unit_list[i]
+		if bool(data.get("dead", false)):
+			continue
+		var node: Node3D = data["node"]
+		if not is_instance_valid(node):
+			continue
+		var distance := Vector2(from_position.x, from_position.z).distance_to(Vector2(node.position.x, node.position.z))
+		if distance < best_distance:
+			best_distance = distance
+			best_index = i
+	return best_index
+
+func _nearest_living_tower(is_player_tower: bool, from_position: Vector3) -> int:
+	var best_index := -1
+	var best_distance := INF
+	for i in range(towers.size()):
+		var data: Dictionary = towers[i]
+		if bool(data.get("dead", false)) or bool(data["is_player"]) != is_player_tower:
+			continue
+		var node: Node3D = data["node"]
+		if not is_instance_valid(node):
+			continue
+		var distance := Vector2(from_position.x, from_position.z).distance_to(Vector2(node.position.x, node.position.z))
+		if distance < best_distance:
+			best_distance = distance
+			best_index = i
+	return best_index
+
+func _damage_unit(unit_list: Array[Dictionary], index: int, damage: float) -> void:
+	if index < 0 or index >= unit_list.size():
+		return
+	var data: Dictionary = unit_list[index]
+	if bool(data.get("dead", false)):
+		return
+	data["hp"] = float(data["hp"]) - damage
+	if float(data["hp"]) <= 0.0:
+		data["dead"] = true
+		var node: Node3D = data["node"]
+		if is_instance_valid(node):
+			node.queue_free()
+	unit_list[index] = data
+
+func _update_towers(delta: float) -> void:
+	for i in range(towers.size()):
+		var data: Dictionary = towers[i]
+		if bool(data.get("dead", false)):
+			continue
+		var node: Node3D = data["node"]
+		if not is_instance_valid(node):
+			data["dead"] = true
+			towers[i] = data
+			continue
+		data["cooldown"] = maxf(float(data["cooldown"]) - delta, 0.0)
+		var target_list: Array[Dictionary] = enemy_units if bool(data["is_player"]) else player_units
+		var target_index := _nearest_living_unit(target_list, node.position, TOWER_RANGE)
+		if target_index >= 0 and float(data["cooldown"]) <= 0.0:
+			data["cooldown"] = TOWER_ATTACK_RATE
+			_damage_unit(target_list, target_index, TOWER_DAMAGE)
+		towers[i] = data
+
+func _damage_tower(index: int, damage: float) -> void:
+	if index < 0 or index >= towers.size():
+		return
+	var data: Dictionary = towers[index]
+	if bool(data.get("dead", false)):
+		return
+	data["hp"] = float(data["hp"]) - damage
+	var ratio := clampf(float(data["hp"]) / float(data["max_hp"]), 0.0, 1.0)
+	var bar: MeshInstance3D = data["health_fill"]
+	bar.scale.x = maxf(ratio, 0.001)
+	bar.position.x = -0.70 * (1.0 - ratio)
+	if float(data["hp"]) <= 0.0:
+		data["dead"] = true
+		var tower_node: Node3D = data["node"]
+		if is_instance_valid(tower_node):
+			tower_node.queue_free()
+		if bool(data["is_king"]):
+			game_over = true
+			message_label.text = "ПОБЕДА!" if not bool(data["is_player"]) else "ПОРАЖЕНИЕ"
+	towers[index] = data
+
+func _cleanup_dead_units() -> void:
+	var kept_player: Array[Dictionary] = []
+	for data in player_units:
+		if not bool(data.get("dead", false)):
+			kept_player.append(data)
+	player_units = kept_player
+
+	var kept_enemy: Array[Dictionary] = []
+	for data in enemy_units:
+		if not bool(data.get("dead", false)):
+			kept_enemy.append(data)
+	enemy_units = kept_enemy
+
+func _cleanup_dead_towers() -> void:
+	var kept: Array[Dictionary] = []
+	for data in towers:
+		if not bool(data.get("dead", false)):
+			kept.append(data)
+	towers = kept
+
+func _add_tower(tower_name: String, tower_position: Vector3, color: Color, is_player: bool, is_king: bool) -> void:
 	var tower := Node3D.new()
 	tower.name = tower_name
 	tower.position = tower_position
@@ -222,6 +492,7 @@ func _add_tower(tower_name: String, tower_position: Vector3, color: Color, is_pl
 	body_material.albedo_color = color
 	body_material.roughness = 0.75
 	body.material_override = body_material
+	body.position.y = 0.9
 	tower.add_child(body)
 
 	var roof := MeshInstance3D.new()
@@ -233,10 +504,42 @@ func _add_tower(tower_name: String, tower_position: Vector3, color: Color, is_pl
 	var roof_material := StandardMaterial3D.new()
 	roof_material.albedo_color = Color(0.88, 0.72, 0.32)
 	roof.material_override = roof_material
-	roof.position.y = 1.35
+	roof.position.y = 2.3
 	tower.add_child(roof)
 
-func _add_box(box_name: String, box_size: Vector3, box_position: Vector3, color: Color) -> void:
+	var health_back := MeshInstance3D.new()
+	var back_mesh := BoxMesh.new()
+	back_mesh.size = Vector3(1.55, 0.11, 0.10)
+	health_back.mesh = back_mesh
+	var back_material := StandardMaterial3D.new()
+	back_material.albedo_color = Color(0.12, 0.08, 0.08)
+	health_back.material_override = back_material
+	health_back.position = Vector3(0, 2.95, 0)
+	tower.add_child(health_back)
+
+	var health_fill := MeshInstance3D.new()
+	var fill_mesh := BoxMesh.new()
+	fill_mesh.size = Vector3(1.45, 0.075, 0.12)
+	health_fill.mesh = fill_mesh
+	var fill_material := StandardMaterial3D.new()
+	fill_material.albedo_color = Color(0.20, 0.90, 0.28)
+	health_fill.material_override = fill_material
+	health_fill.position = Vector3(0, 2.95, -0.02)
+	tower.add_child(health_fill)
+
+	var max_hp := 1400.0 if is_king else 850.0
+	towers.append({
+		"node": tower,
+		"hp": max_hp,
+		"max_hp": max_hp,
+		"is_player": is_player,
+		"is_king": is_king,
+		"cooldown": 0.5,
+		"health_fill": health_fill,
+		"dead": false
+	})
+
+func _add_box(box_name: String, box_size: Vector3, box_position: Vector3, color: Color, transparent: bool = false) -> void:
 	var box := MeshInstance3D.new()
 	box.name = box_name
 	var mesh := BoxMesh.new()
@@ -245,6 +548,9 @@ func _add_box(box_name: String, box_size: Vector3, box_position: Vector3, color:
 	var material := StandardMaterial3D.new()
 	material.albedo_color = color
 	material.roughness = 0.9
+	if transparent or color.a < 1.0:
+		material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	box.material_override = material
 	box.position = box_position
 	add_child(box)
