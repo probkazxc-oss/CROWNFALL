@@ -43,7 +43,7 @@ Pipeline:
 3. Build the Vite production bundle.
 4. Wrap the bundle with Capacitor 7 for Android.
 5. Build and verify a debug APK with JDK 21 and Android SDK 35.
-6. Upload the APK as a GitHub Actions artifact named `app-debug-apk` with 7-day retention.
+6. Publish the verified APK to the dedicated `apk-download` branch through the GitHub Contents API, avoiding the exhausted Actions artifact quota. The APK is replaced on each successful build.
 
 ## Acceptance checks still required
 
