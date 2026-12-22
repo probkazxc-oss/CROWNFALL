@@ -9,9 +9,9 @@
 
 | Mechanic | Reference behavior | Evidence / confidence | CROWNFALL status |
 |---|---|---|---|
-| Main battle duration | 3 minutes | Supercell's current Elixir help page describes minutes 1–3 of battle. The historical 2019 rules update states the full match became 5 minutes. | Our current prototype uses 3 minutes. |
+| Main battle duration | 3 minutes | Supercell's current Elixir help page describes minutes 1–3 of battle. The historical 2019 rules update states the full match became 5 minutes. | Implemented: 3-minute regulation. |
 | Overtime | Up to 2 additional minutes | Supercell's current Elixir page documents overtime minutes 4 and 5; 2019 update explicitly says overtime lasts 2 minutes. | Implemented: 2-minute overtime. |
-| Elixir generation, minute 1 | x1 | Official Supercell support | Prototype rate: 2.8 seconds per elixir at x1; x2 and x3 scale by the multiplier. |
+| Elixir generation, minute 1 | x1 | Official Supercell support | Implemented: 2.8 seconds per elixir at x1; x2 and x3 scale by the multiplier. |
 | Elixir generation, minute 2 | x1 | Official Supercell support | Implemented: 2.8 seconds per elixir at x1. |
 | Elixir generation, minute 3 | x2 | Official Supercell support | Implemented: double elixir starts at the beginning of minute 3. |
 | Elixir generation, overtime minute 1 | x2 | Official Supercell support | Implemented: double elixir for the first overtime minute. |
