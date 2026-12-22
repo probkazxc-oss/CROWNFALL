@@ -13,33 +13,8 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  check-license:
-    name: Check Unity Personal license
-    runs-on: ubuntu-latest
-    outputs:
-      ready: ${{ steps.license.outputs.ready }}
-    steps:
-      - name: Check required secrets without exposing their values
-        id: license
-        shell: bash
-        env:
-          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
-          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
-          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
-        run: |
-          set -euo pipefail
-          if [[ -n "$UNITY_LICENSE" && -n "$UNITY_EMAIL" && -n "$UNITY_PASSWORD" ]]; then
-            echo "ready=true" >> "$GITHUB_OUTPUT"
-            echo "Unity Personal secrets are configured."
-          else
-            echo "ready=false" >> "$GITHUB_OUTPUT"
-            echo "::notice::Unity build skipped. Add UNITY_LICENSE, UNITY_EMAIL and UNITY_PASSWORD repository secrets after activating a Unity Personal license."
-          fi
-
   build-android:
-    name: Build Unity Android APK
-    needs: check-license
-    if: needs.check-license.outputs.ready == 'true'
+    name: Prepare and build Unity Android APK
     runs-on: ubuntu-latest
     timeout-minutes: 90
 
@@ -54,7 +29,7 @@ jobs:
           ref: 6f1807c4e652648305c5a39865309a0f3ac833a6
           path: UnityProject
 
-      - name: Verify base project and prepare Unity metadata
+      - name: Verify base project and prepare offline-first source
         shell: bash
         run: |
           set -euo pipefail
@@ -76,9 +51,28 @@ jobs:
 
           mkdir -p UnityProject/Assets/Editor/CROWNFALL
           cp UnitySetup/Editor/CrowfallAndroidBuild.cs UnityProject/Assets/Editor/CROWNFALL/
-          echo "Unity base and CROWNFALL Android build overlay are ready."
+          test -s UnityProject/Assets/Editor/CROWNFALL/CrowfallAndroidBuild.cs
+          echo "Unity source preparation passed."
+
+      - name: Check Unity Personal license
+        id: license
+        shell: bash
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [[ -n "$UNITY_LICENSE" && -n "$UNITY_EMAIL" && -n "$UNITY_PASSWORD" ]]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+            echo "Unity Personal secrets are configured."
+          else
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Source preparation passed, but APK build was skipped. Add UNITY_LICENSE, UNITY_EMAIL and UNITY_PASSWORD repository secrets after activating a Unity Personal license."
+          fi
 
       - name: Cache Unity import
+        if: steps.license.outputs.ready == 'true'
         uses: actions/cache@v4
         with:
           path: UnityProject/Library
@@ -87,6 +81,7 @@ jobs:
             Unity-6000.0.51f1-Android-6f1807c4-
 
       - name: Build CROWNFALL APK
+        if: steps.license.outputs.ready == 'true'
         uses: game-ci/unity-builder@v4
         env:
           UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
@@ -102,6 +97,7 @@ jobs:
           allowDirtyBuild: true
 
       - name: Verify APK output
+        if: steps.license.outputs.ready == 'true'
         shell: bash
         run: |
           set -euo pipefail
@@ -109,6 +105,7 @@ jobs:
           ls -lh UnityProject/Builds/Android/CROWNFALL.apk
 
       - name: Upload CROWNFALL APK
+        if: steps.license.outputs.ready == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: CROWNFALL-Unity-Android
