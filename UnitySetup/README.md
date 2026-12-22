@@ -42,7 +42,7 @@ The workflow uses GameCI and a Unity Personal license. GameCI's current activati
 - UNITY_EMAIL: email for the Unity account.
 - UNITY_PASSWORD: password for the Unity account.
 
-The .ulf file is normally produced through Unity Hub on a computer. At the latest CI check, these secrets were absent: source preparation passed, and the Unity build step was skipped. A successful APK build therefore cannot yet be claimed. The workflow runs automatically on every push to unity-migration. After the three secrets are configured, the next commit to that branch will run source preparation and then the Unity Android build. The APK will be uploaded as the CROWNFALL-Unity-Android artifact.
+The .ulf file is normally produced through Unity Hub on a computer. At the latest CI check, these secrets were absent: source preparation passed, and the Unity build step was skipped. A successful APK build therefore cannot yet be claimed. The workflow runs automatically on every push to `unity-migration` and can also be started manually from the GitHub Actions page using **Run workflow**. After the three secrets are configured, start it manually or push a commit; it will run source preparation and then the Unity Android build. The APK will be uploaded as the `CROWNFALL-Unity-Android` artifact.
 
 The APK uses package ID com.crownfall.unity, so it installs separately from the existing Godot build. The current first-build path uses Unity's default debug signing; a persistent private keystore must be configured before relying on seamless install-over-old updates.
 
