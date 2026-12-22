@@ -5,6 +5,7 @@ on:
   push:
     branches:
       - tamoura-mobile
+      - lan-coop-performance
     paths:
       - ".github/workflows/tamoura-android.yml"
       - ".github/scripts/patch-tamoura-mobile.mjs"
