@@ -228,6 +228,11 @@ replaceSimOnce(
   "single-pass target acquisition",
 );
 replaceSimOnce(
+  "function nearest(from: Entity, candidates: Entity[]): Entity | null {\n  let best: Entity | null = null;\n  let bestDist = Infinity;\n  for (const c of candidates) {\n    const d = distance(from, c);\n    if (d < bestDist) {\n      bestDist = d;\n      best = c;\n    }\n  }\n  return best;\n}\n\n",
+  "",
+  "remove obsolete nearest helper",
+);
+replaceSimOnce(
   "        let dx = b.x - a.x;\n        let dy = b.y - a.y;\n        let d = Math.hypot(dx, dy);",
   "        let dx = b.x - a.x;\n        let dy = b.y - a.y;\n        // Exact broad-phase rejection before the more expensive square root.\n        if (Math.abs(dx) >= minDist || Math.abs(dy) >= minDist) continue;\n        let d = Math.hypot(dx, dy);",
   "collision axis broad-phase",
