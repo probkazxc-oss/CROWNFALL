@@ -41,6 +41,7 @@ jobs:
           ref: main
           path: upstream
 
+      # Apply changes only to the checked-out upstream workspace; never mutate the upstream repository.
       - name: Apply guarded mobile performance patch
         run: |
           node .github/scripts/patch-tamoura-mobile.mjs
