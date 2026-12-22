@@ -12,7 +12,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: tamoura-android-${{ github.ref }}
@@ -111,10 +111,17 @@ jobs:
           test -s upstream/android/app/build/outputs/apk/debug/app-debug.apk
           ls -lh upstream/android/app/build/outputs/apk/debug/app-debug.apk
 
-      - name: Upload debug APK artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: app-debug-apk
-          path: upstream/android/app/build/outputs/apk/debug/app-debug.apk
-          if-no-files-found: error
-          retention-days: 1
+      - name: Publish APK to dedicated download branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p apk-publish
+          cp upstream/android/app/build/outputs/apk/debug/app-debug.apk apk-publish/CROWNFALL-Android-debug.apk
+          cd apk-publish
+          git init --initial-branch=apk-download
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add CROWNFALL-Android-debug.apk
+          git commit -m "Publish CROWNFALL Android APK"
+          git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          git push --force origin apk-download
