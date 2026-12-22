@@ -19,10 +19,24 @@ jobs:
     timeout-minutes: 90
 
     steps:
-      - name: Checkout CROWNFALL migration branch
-        uses: actions/checkout@v4
-        with:
-          ref: unity-migration
+      - name: Download CROWNFALL migration overlay
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/crownfall-overlay"
+          curl --fail --location --retry 3 --retry-delay 2 \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/tarball/unity-migration" \
+            --output "$RUNNER_TEMP/crownfall-overlay.tar.gz"
+          tar -tzf "$RUNNER_TEMP/crownfall-overlay.tar.gz" >/dev/null
+          tar -xzf "$RUNNER_TEMP/crownfall-overlay.tar.gz" \
+            --strip-components=1 -C "$GITHUB_WORKSPACE"
+          test -f UnitySetup/prepare_unity_project.py
+          test -f UnitySetup/Editor/CrowfallAndroidBuild.cs
+          echo "CROWNFALL migration overlay downloaded from GitHub API."
 
       - name: Checkout pinned Unity base project
         uses: actions/checkout@v4
