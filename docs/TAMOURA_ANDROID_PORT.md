@@ -20,6 +20,17 @@
 
 Workflow: `.github/workflows/tamoura-android.yml`
 
+## Mobile performance tier
+
+The private Android build applies a guarded patch from `.github/scripts/patch-tamoura-mobile.mjs` to the checked-out upstream source before tests/build. It refuses to modify the source if expected upstream code has changed.
+
+- Mobile render pixel ratio is capped at 1.0 to reduce GPU fragment load.
+- Dynamic shadow-map rendering is disabled on touch/mobile devices; desktop shadows remain unchanged.
+- Mobile renders directly without the desktop bloom post-processing chain, avoiding extra full-resolution render targets/passes.
+- Battle simulation, cards, models, timings and balance are unchanged.
+
+These are code-level optimizations. Actual FPS, temperature and battery impact still need comparison on the user's phone during a quiet arena and a crowded battle.
+
 Pipeline:
 1. Checkout upstream `main` and record the exact commit SHA in the run log/release notes.
 2. Install dependencies and run the upstream Vitest suite.
