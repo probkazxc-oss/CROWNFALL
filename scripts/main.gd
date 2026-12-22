@@ -468,7 +468,7 @@ func _update_towers(delta: float) -> void:
 			towers[i] = data
 			continue
 		data["cooldown"] = maxf(float(data["cooldown"]) - delta, 0.0)
-			if bool(data["is_king"]) and not bool(data.get("active", false)):
+		if bool(data["is_king"]) and not bool(data.get("active", false)):
 			towers[i] = data
 			continue
 		var target_list: Array[Dictionary] = enemy_units if bool(data["is_player"]) else player_units
