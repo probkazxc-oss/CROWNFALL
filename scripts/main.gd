@@ -161,7 +161,10 @@ func _build_ui() -> void:
 	layer.add_child(message_label)
 
 func _on_summon_pressed() -> void:
-	_summon_at(Vector3.ZERO)
+	if elixir < KNIGHT_COST:
+		message_label.text = "Недостаточно эликсира"
+		return
+	message_label.text = "Рыцарь выбран. Перетащи карту на свою половину арены."
 
 func _summon_at(spawn_position: Vector3) -> void:
 	if elixir < KNIGHT_COST:
