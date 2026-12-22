@@ -566,6 +566,7 @@ optSim = replaceStrict(optSim, [
   "  for (let pass = 0; pass < 2; pass++) {",
   "    for (let i = 0; i < solids.length; i++) {",
   "      for (let j = i + 1; j < solids.length; j++) {",
+  "        if (simulationProfilingEnabled) simulationDiagnostics.collisionPairs++;",
   "        const a = solids[i];",
   "        const b = solids[j];"
 ].join("\n"), [
@@ -575,7 +576,8 @@ optSim = replaceStrict(optSim, [
   "      if (a.hp <= 0) continue;",
   "      for (let j = i + 1; j < state.entities.length; j++) {",
   "        const b = state.entities[j];",
-  "        if (b.hp <= 0) continue;"
+  "        if (b.hp <= 0) continue;",
+  "        if (simulationProfilingEnabled) simulationDiagnostics.collisionPairs++;"
 ].join("\n"), "allocation-free collision candidate traversal");
 fs.writeFileSync("upstream/src/game/sim.ts", optSim);
 
