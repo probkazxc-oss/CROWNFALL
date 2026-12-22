@@ -421,8 +421,8 @@ const stressTestSource = [
   '    )).toBe(true);',
   '  });',
   '});',
-].join("\\n");
-fs.writeFileSync(stressTestFile, stressTestSource + "\\n");
+].join("\n");
+fs.writeFileSync(stressTestFile, stressTestSource + "\n");
 console.log("Added deterministic dense-battle regression test (120 deployed swarm units).");
 
 console.log("Applied CROWNFALL mobile performance tier and opt-in battle diagnostics");
