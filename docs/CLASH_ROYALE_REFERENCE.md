@@ -16,12 +16,14 @@
 | Elixir generation, minute 3 | x2 | Official Supercell support | Implemented: double elixir starts at the beginning of minute 3. |
 | Elixir generation, overtime minute 1 | x2 | Official Supercell support | Implemented: double elixir for the first overtime minute. |
 | Elixir generation, overtime minute 2 | x3 | Official Supercell support | Implemented: triple elixir in the final overtime minute. |
+| Overtime resolution | First Crown Tower destroyed during overtime wins; if time expires, the side with the lowest single Tower HP loses. | Supercell 2019 tiebreaker rules and current battle structure | Implemented: sudden-death tower win and lowest absolute tower HP check. |
 | Card cycle | After playing a card, play four other cards before it returns to the hand. | Supercell 1v1 help page | Planned; verify implementation when deck/hand work resumes. |
 
 Sources:
 - [Supercell Support (Russian): Elixir rules](https://support.clashroyale.com/hc/ru/articles/49484936933403-%D0%AD%D0%BB%D0%B8%D0%BA%D1%81%D0%B8%D1%80)
 - [Supercell Support: 1v1 Battle and card cycle](https://support.clashroyale.com/hc/en-us/articles/49484904683803-1v1-Battle)
 - [Supercell, November 2019 update: five-minute battles and two-minute overtime](https://supercell.com/en/games/clashroyale/blog/release-notes/november-update/)
+- [Supercell, September 2018 update: tower-HP tiebreaker](https://supercell.com/en/games/clashroyale/blog/release-notes/the-party-button-update-2/)
 
 ## 2. Combat parameters to collect per unit
 
@@ -101,12 +103,13 @@ Do not assume all towers share the same values or behavior.
 
 ## 7. Known differences in the current CROWNFALL prototype
 
-The prototype follows the documented standard match duration and elixir phase schedule:
+The prototype follows the documented standard match duration, elixir phase schedule, and overtime resolution:
 
 - Regulation: 3 minutes.
 - Overtime: up to 2 minutes.
 - Elixir: x1 / x1 / x2 / x2 / x3 by minute.
 - Prototype generation interval: 2.8 seconds at x1, scaled by the multiplier.
+- Overtime: first Crown Tower destroyed wins; if no tower falls, the lowest single Tower HP determines the loser.
 
 The Knight prototype uses scaled CROWNFALL balance values (160 HP / 24 damage), not the reference game's level-11 raw values. Its combat timing and target class follow the reference baseline: 3 elixir, ground targets, 1.2-second hit interval, 0.5-second first hit, and medium melee range.
 
