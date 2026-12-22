@@ -11,10 +11,10 @@ permissions:
 
 jobs:
   prepare-source:
-    name: Download source archive
+    name: Download source and Godot templates
     runs-on: ubuntu-latest
     steps:
-      - name: Download source archive on GitHub runner
+      - name: Download source archive and matching export templates
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -24,12 +24,18 @@ jobs:
             -H "Accept: application/vnd.github+json" \
             "${GITHUB_API_URL}/repos/${GITHUB_REPOSITORY}/tarball/${GITHUB_SHA}" \
             --output source.tar.gz
+          curl --fail --location --retry 3 --retry-delay 2 \
+            "https://github.com/godotengine/godot/releases/download/4.4.1-stable/Godot_v4.4.1-stable_export_templates.tpz" \
+            --output Godot_v4.4.1-stable_export_templates.tpz
           tar -tzf source.tar.gz >/dev/null
-      - name: Upload source archive
+          unzip -t Godot_v4.4.1-stable_export_templates.tpz >/dev/null
+      - name: Upload source and export templates
         uses: actions/upload-artifact@v4
         with:
-          name: crownfall-source
-          path: source.tar.gz
+          name: crownfall-build-inputs
+          path: |
+            source.tar.gz
+            Godot_v4.4.1-stable_export_templates.tpz
           if-no-files-found: error
           retention-days: 1
 
@@ -41,21 +47,50 @@ jobs:
       image: barichello/godot-ci:4.4.1
     timeout-minutes: 30
     steps:
-      - name: Download source archive artifact
+      - name: Download build inputs
         uses: actions/download-artifact@v4
         with:
-          name: crownfall-source
-          path: /tmp/crownfall-source
+          name: crownfall-build-inputs
+          path: /tmp/crownfall-build-inputs
 
       - name: Extract and verify source
         run: |
           set -eu
-          tar -xzf /tmp/crownfall-source/source.tar.gz \
+          tar -xzf /tmp/crownfall-build-inputs/source.tar.gz \
             --strip-components=1 -C "${GITHUB_WORKSPACE}"
           test -f "${GITHUB_WORKSPACE}/project.godot"
           test -f "${GITHUB_WORKSPACE}/scenes/main.tscn"
           test -f "${GITHUB_WORKSPACE}/scripts/main.gd"
           echo "Source archive extracted for ${GITHUB_SHA}"
+
+      - name: Install matching Godot export templates
+        run: |
+          set -eu
+          TEMPLATE_ARCHIVE=/tmp/crownfall-build-inputs/Godot_v4.4.1-stable_export_templates.tpz
+          TEMPLATE_TMP=/tmp/godot-export-templates
+          TEMPLATE_DIR="${HOME}/.local/share/godot/export_templates/4.4.1.stable"
+          mkdir -p "${TEMPLATE_TMP}" "${TEMPLATE_DIR}"
+          unzip -q "${TEMPLATE_ARCHIVE}" -d "${TEMPLATE_TMP}"
+          test -f "${TEMPLATE_TMP}/templates/android_debug.apk"
+          test -f "${TEMPLATE_TMP}/templates/android_release.apk"
+          cp "${TEMPLATE_TMP}"/templates/* "${TEMPLATE_DIR}/"
+          cp "${TEMPLATE_TMP}/version.txt" "${TEMPLATE_DIR}/version.txt"
+          test -s "${TEMPLATE_DIR}/android_debug.apk"
+          echo "Installed Godot 4.4.1 Android export templates"
+
+      - name: Configure Android and Java SDK paths
+        run: |
+          set -eu
+          JAVA_BIN="$(command -v java)"
+          JAVA_HOME="$(dirname "$(dirname "$(readlink -f "${JAVA_BIN}")")")"
+          ANDROID_HOME=/usr/lib/android-sdk
+          test -x "${JAVA_HOME}/bin/java"
+          test -x "${JAVA_HOME}/bin/keytool"
+          test -x "${ANDROID_HOME}/platform-tools/adb"
+          echo "JAVA_HOME=${JAVA_HOME}" >> "${GITHUB_ENV}"
+          echo "ANDROID_HOME=${ANDROID_HOME}" >> "${GITHUB_ENV}"
+          echo "Configured Java SDK: ${JAVA_HOME}"
+          echo "Configured Android SDK: ${ANDROID_HOME}"
 
       - name: Verify Godot project
         run: |
