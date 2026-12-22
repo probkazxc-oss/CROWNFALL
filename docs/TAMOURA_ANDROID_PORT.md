@@ -29,7 +29,9 @@ The private Android build applies a guarded patch from `.github/scripts/patch-ta
 - Mobile render pixel ratio is capped at 1.0 to reduce GPU fragment load.
 - Dynamic shadow-map rendering is disabled on touch/mobile devices; desktop shadows remain unchanged.
 - Mobile renders directly without the desktop bloom post-processing chain, avoiding extra full-resolution render targets/passes.
-- Battle simulation, cards, models, timings and balance are unchanged.
+- Battle rules, card stats, model quality, simulation cadence and balance are unchanged.
+- Dense-battle hot path: target acquisition uses one ordered pass instead of allocating enemy/candidate arrays; collision processing rejects impossible pairs with an exact axis-aligned broad-phase check before the square root; the tick loop snapshots the starting entity count without cloning the array; projectile target lookups use one per-tick ID map.
+- These changes must pass the upstream suite and dense-battle regression tests before an APK is accepted.
 
 These are code-level optimizations. Actual FPS, temperature and battery impact still need comparison on the user's phone during a quiet arena and a crowded battle.
 
@@ -39,7 +41,7 @@ Pipeline:
 3. Build the Vite production bundle.
 4. Wrap the bundle with Capacitor 7 for Android.
 5. Build and verify a debug APK with JDK 21 and Android SDK 35.
-6. Publish the APK as a prerelease asset in this private repository.
+6. Upload the APK as a GitHub Actions artifact named `app-debug-apk` with 7-day retention.
 
 ## Acceptance checks still required
 
