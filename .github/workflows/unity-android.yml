@@ -1,7 +1,9 @@
 name: CROWNFALL Unity Android
 
 on:
-  workflow_dispatch:
+  push:
+    branches:
+      - unity-migration
 
 permissions:
   contents: read
@@ -11,8 +13,33 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  check-license:
+    name: Check Unity Personal license
+    runs-on: ubuntu-latest
+    outputs:
+      ready: ${{ steps.license.outputs.ready }}
+    steps:
+      - name: Check required secrets without exposing their values
+        id: license
+        shell: bash
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [[ -n "$UNITY_LICENSE" && -n "$UNITY_EMAIL" && -n "$UNITY_PASSWORD" ]]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+            echo "Unity Personal secrets are configured."
+          else
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Unity build skipped. Add UNITY_LICENSE, UNITY_EMAIL and UNITY_PASSWORD repository secrets after activating a Unity Personal license."
+          fi
+
   build-android:
     name: Build Unity Android APK
+    needs: check-license
+    if: needs.check-license.outputs.ready == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 90
 
@@ -48,19 +75,6 @@ jobs:
           mkdir -p UnityProject/Assets/Editor/CROWNFALL
           cp UnitySetup/Editor/CrowfallAndroidBuild.cs UnityProject/Assets/Editor/CROWNFALL/
           echo "Unity base and CROWNFALL Android build overlay are ready."
-
-      - name: Check Unity Personal license secrets
-        shell: bash
-        env:
-          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
-          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
-          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
-        run: |
-          set -euo pipefail
-          if [ -z "$UNITY_LICENSE" ] || [ -z "$UNITY_EMAIL" ] || [ -z "$UNITY_PASSWORD" ]; then
-            echo "::error::Unity Personal license secrets are not configured. See UnitySetup/README.md."
-            exit 1
-          fi
 
       - name: Cache Unity import
         uses: actions/cache@v4
