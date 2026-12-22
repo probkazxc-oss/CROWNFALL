@@ -117,16 +117,17 @@ func _try_deploy_at_screen(screen_position: Vector2) -> void:
 		message_label.text = "Не удалось определить место размещения"
 		return
 	var point: Vector3 = hit
-	if absf(point.x) > 6.4 or point.z < -12.4 or point.z > 12.4:
-		message_label.text = "Перетащи карту на игровое поле"
+	if absf(point.x) > PLAYER_DEPLOY_HALF_WIDTH:
+		message_label.text = "Выбери место в пределах своей зоны"
 		return
-	var spawn_x := clampf(point.x, -PLAYER_DEPLOY_HALF_WIDTH, PLAYER_DEPLOY_HALF_WIDTH)
-	var spawn_z := clampf(point.z, PLAYER_DEPLOY_MIN_Z, PLAYER_DEPLOY_MAX_Z)
 	if point.z < PLAYER_DEPLOY_MIN_Z:
-		message_label.text = "Чужая территория. Рыцарь размещён у границы."
-	else:
-		message_label.text = "Рыцарь вступил в бой!"
-	_summon_at(Vector3(spawn_x, 0.8, spawn_z))
+		message_label.text = "Нельзя размещать войска на территории противника"
+		return
+	if point.z > PLAYER_DEPLOY_MAX_Z:
+		message_label.text = "Выбери место ближе к своей башне"
+		return
+	message_label.text = "Рыцарь вступил в бой!"
+	_summon_at(Vector3(point.x, 0.8, point.z))
 
 func _process(delta: float) -> void:
 	if game_over:
