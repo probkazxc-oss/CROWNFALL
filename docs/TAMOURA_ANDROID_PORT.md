@@ -28,8 +28,6 @@ Pipeline:
 5. Build and verify a debug APK with JDK 21 and Android SDK 35.
 6. Publish the APK as a prerelease asset in this private repository.
 
-The workflow launcher is also registered on the repository default branch; the game prototype files on `main` are unchanged.
-
 ## Acceptance checks still required
 
 - GitHub Actions test and build steps pass.
@@ -39,3 +37,5 @@ The workflow launcher is also registered on the repository default branch; the g
 - Close/reopen preserves profile/deck state.
 - Airplane mode test confirms the solo battle works offline.
 - LAN mode is not considered complete until the relay is hosted by one Android device or replaced by a peer-to-peer transport.
+
+Build trigger commit: `$(date -u +%Y-%m-%dT%H:%M:%SZ)`.
