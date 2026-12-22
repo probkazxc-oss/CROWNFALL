@@ -12,7 +12,7 @@
 
 1. This is a browser game, not a native Android project. The Android experiment wraps the built web app with Capacitor.
 2. The solo AI battle is local to the app. It should not need a network connection once packaged, but this must be verified on a real phone.
-3. Android friend matches now use an embedded WebSocket relay hosted by one phone. The host chooses **Host a game**, then shares the displayed Wi-Fi IPv4 address and five-letter room code. The other phone enters that IP and code using **Join**. Both devices must be on the same Wi-Fi network or one phone's hotspot; no internet server or PC is required. The host app must stay running in the foreground while hosting. The browser/desktop development route still uses `npm run play` and its Node.js relay.
+3. Android friend matches now use an embedded WebSocket relay hosted by one phone. The host chooses **Host a game**, then shares the displayed Wi-Fi IPv4 address and room code. The other phone enters the host IPv4 address **without `:3110`** plus the room code using **Join**; the app adds port 3110 automatically. Both devices must be on the same Wi-Fi network or one phone's hotspot; no internet server or PC is required. The host app must stay running in the foreground while hosting. The browser/desktop development route still uses `npm run play` and its Node.js relay.
 4. The upstream repository currently has no LICENSE file. Do not publish, redistribute, or merge upstream source into a public derivative until its author clarifies reuse permissions. The build workflow is retained in this private repository for technical evaluation only.
 5. The upstream project is not an exact Supercell client and uses original low-poly art/audio.
 
