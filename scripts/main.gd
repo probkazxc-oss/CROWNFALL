@@ -503,44 +503,119 @@ func _update_team_units(own_units: Array[Dictionary], opposing_units: Array[Dict
 			continue
 
 		data["cooldown"] = maxf(float(data["cooldown"]) - delta, 0.0)
-		var target_index := _nearest_living_unit(opposing_units, node.position, UNIT_AGGRO_RANGE)
-		var target_position := Vector3.ZERO
-		var target_is_unit := target_index >= 0
-		if target_is_unit:
-			var target_node: Node3D = opposing_units[target_index]["node"]
-			target_position = target_node.position
-		else:
-			var tower_index := _nearest_living_tower(not is_player, node.position)
-			if tower_index < 0:
+		var target_kind := String(data.get("target_kind", ""))
+		var target_unit_index := -1
+		var target_tower_index := -1
+		var target_node: Node3D = null
+
+		# Lock a troop target until it dies or leaves the extended aggro radius.
+		if target_kind == "unit":
+			target_unit_index = _find_unit_by_id(opposing_units, int(data.get("target_unit_id", -1)))
+			if target_unit_index >= 0:
+				target_node = opposing_units[target_unit_index]["node"]
+				if not is_instance_valid(target_node) or _flat_distance(node.position, target_node.position) > UNIT_AGGRO_RANGE * 1.5:
+					target_unit_index = -1
+					target_node = null
+			if target_unit_index < 0:
+				target_kind = ""
+				data.erase("target_unit_id")
+
+		# A nearby defender can pull a troop away from a tower once.
+		if target_kind == "tower":
+			var interrupt_index := _nearest_living_unit(opposing_units, node.position, UNIT_AGGRO_RANGE)
+			if interrupt_index >= 0:
+				target_kind = "unit"
+				target_unit_index = interrupt_index
+				target_node = opposing_units[interrupt_index]["node"]
+				data["target_unit_id"] = int(opposing_units[interrupt_index]["id"])
+				data.erase("target_tower_node")
+
+		if target_kind == "":
+			target_unit_index = _nearest_living_unit(opposing_units, node.position, UNIT_AGGRO_RANGE)
+			if target_unit_index >= 0:
+				target_kind = "unit"
+				target_node = opposing_units[target_unit_index]["node"]
+				data["target_unit_id"] = int(opposing_units[target_unit_index]["id"])
+			else:
+				target_tower_index = _nearest_living_tower(not is_player, node.position)
+				if target_tower_index >= 0:
+					target_kind = "tower"
+					target_node = towers[target_tower_index]["node"]
+					data["target_tower_node"] = target_node
+			if target_kind == "":
 				own_units[i] = data
 				continue
-			var target_tower: Node3D = towers[tower_index]["node"]
-			target_position = target_tower.position
 
-		var distance := Vector2(node.position.x, node.position.z).distance_to(Vector2(target_position.x, target_position.z))
+		if target_kind == "unit":
+			target_unit_index = _find_unit_by_id(opposing_units, int(data.get("target_unit_id", -1)))
+			if target_unit_index < 0:
+				data.erase("target_kind")
+				data.erase("target_unit_id")
+				own_units[i] = data
+				continue
+			target_node = opposing_units[target_unit_index]["node"]
+		else:
+			target_node = data.get("target_tower_node")
+			if not is_instance_valid(target_node):
+				data.erase("target_kind")
+				data.erase("target_tower_node")
+				own_units[i] = data
+				continue
+			target_tower_index = _find_tower_by_node(target_node)
+			if target_tower_index < 0:
+				data.erase("target_kind")
+				data.erase("target_tower_node")
+				own_units[i] = data
+				continue
+
+		var target_position: Vector3 = target_node.position
+		var distance := _flat_distance(node.position, target_position)
 		data["age"] = float(data.get("age", 0.0)) + delta
 		node.position.y = 0.8 + sin(float(data["age"]) * 7.0) * 0.035
+		var target_is_unit := target_kind == "unit"
 		var attack_range := UNIT_ATTACK_RANGE if target_is_unit else 1.55
 		if distance <= attack_range:
 			if float(data["cooldown"]) <= 0.0:
 				data["cooldown"] = UNIT_ATTACK_RATE
 				if target_is_unit:
-					var melee_target: Node3D = opposing_units[target_index]["node"]
-					_spawn_hit_effect(melee_target.global_position + Vector3(0, 0.8, 0), Color(1.0, 0.72, 0.32))
-					_apply_damage_to_unit(melee_target, float(data["damage"]))
+					_spawn_hit_effect(target_node.global_position + Vector3(0, 0.8, 0), Color(1.0, 0.72, 0.32))
+					_play_sound("hit")
+					_apply_damage_to_unit(target_node, float(data["damage"]))
 				else:
-					var tower_target_index := _nearest_living_tower(not is_player, node.position)
-					if tower_target_index >= 0:
-						var tower_target: Node3D = towers[tower_target_index]["node"]
-						_spawn_hit_effect(tower_target.global_position + Vector3(0, 1.0, 0), Color(1.0, 0.72, 0.32))
-						_damage_tower(tower_target_index, float(data["damage"]))
+					_spawn_hit_effect(target_node.global_position + Vector3(0, 1.0, 0), Color(1.0, 0.72, 0.32))
+					_play_sound("hit")
+					_damage_tower(target_tower_index, float(data["damage"]))
 		else:
-			var waypoint := _movement_waypoint(node.position, target_position)
+			var movement_target := target_position
+			if not target_is_unit:
+				var away := Vector2(node.position.x - target_position.x, node.position.z - target_position.z)
+				if away.length() < 0.01:
+					away = Vector2(0.0, 1.0 if is_player else -1.0)
+				var approach_offset := away.normalized() * 1.35
+				movement_target = target_position + Vector3(approach_offset.x, 0.0, approach_offset.y)
+			var waypoint := _movement_waypoint(node.position, movement_target)
 			var direction := Vector3(waypoint.x - node.position.x, 0.0, waypoint.z - node.position.z)
 			if direction.length() > 0.01:
 				node.position += direction.normalized() * float(data["speed"]) * delta
 				node.rotation.y = atan2(direction.x, direction.z)
+		data["target_kind"] = target_kind
 		own_units[i] = data
+
+func _flat_distance(a: Vector3, b: Vector3) -> float:
+	return Vector2(a.x, a.z).distance_to(Vector2(b.x, b.z))
+
+func _find_unit_by_id(unit_list: Array[Dictionary], unit_id: int) -> int:
+	for i in range(unit_list.size()):
+		if int(unit_list[i].get("id", -1)) == unit_id and not bool(unit_list[i].get("dead", false)):
+			return i
+	return -1
+
+func _find_tower_by_node(target: Node3D) -> int:
+	for i in range(towers.size()):
+		var data: Dictionary = towers[i]
+		if not bool(data.get("dead", false)) and data.get("node") == target:
+			return i
+	return -1
 
 func _nearest_living_unit(unit_list: Array[Dictionary], from_position: Vector3, max_distance: float) -> int:
 	var best_index := -1
@@ -645,6 +720,7 @@ func _damage_tower(index: int, damage: float) -> void:
 	bar.position.x = -0.70 * (1.0 - ratio)
 	if float(data["hp"]) <= 0.0:
 		data["dead"] = true
+		_play_sound("tower")
 		var tower_node: Node3D = data["node"]
 		if is_instance_valid(tower_node):
 			var collapse := create_tween()
@@ -841,6 +917,41 @@ func _update_projectiles(delta: float) -> void:
 
 func _apply_projectile_damage(target: Node3D, damage: float) -> void:
 	_apply_damage_to_unit(target, damage)
+
+func _play_sound(kind: String) -> void:
+	if not sound_enabled:
+		return
+	var sample_rate := 22050
+	var duration := 0.16 if kind == "hit" else (0.28 if kind == "spawn" else 0.42)
+	var sample_count := int(sample_rate * duration)
+	var pcm := PackedByteArray()
+	pcm.resize(sample_count * 2)
+	var base_frequency := 185.0 if kind == "hit" else (420.0 if kind == "spawn" else 95.0)
+	for sample_index in range(sample_count):
+		var t := float(sample_index) / float(sample_rate)
+		var progress := t / duration
+		var frequency := base_frequency
+		if kind == "spawn":
+			frequency = base_frequency + 260.0 * progress
+		elif kind == "tower":
+			frequency = base_frequency * (1.0 - 0.55 * progress)
+		var envelope := pow(maxf(1.0 - progress, 0.0), 2.0)
+		var wave := sin(TAU * frequency * t) * 0.72 + sin(TAU * frequency * 2.01 * t) * 0.18
+		if kind == "hit":
+			wave += sin(TAU * 740.0 * t) * 0.10
+		var value := int(clampf(wave * envelope * 10500.0, -32767.0, 32767.0))
+		pcm.encode_s16(sample_index * 2, value)
+	var stream := AudioStreamWAV.new()
+	stream.format = AudioStreamWAV.FORMAT_16_BITS
+	stream.mix_rate = sample_rate
+	stream.stereo = false
+	stream.data = pcm
+	var player := AudioStreamPlayer.new()
+	player.stream = stream
+	player.volume_db = -9.0 if kind == "hit" else -5.0
+	add_child(player)
+	player.finished.connect(player.queue_free)
+	player.play()
 
 func _spawn_hit_effect(at_position: Vector3, color: Color) -> void:
 	var flash := MeshInstance3D.new()
