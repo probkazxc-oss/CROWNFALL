@@ -213,6 +213,8 @@ func _build_arena() -> void:
 	_add_tower("Red Left Tower", Vector3(-3.8, 0, -7.0), Color(0.95, 0.32, 0.24), false, false)
 	_add_tower("Red Right Tower", Vector3(3.8, 0, -7.0), Color(0.95, 0.32, 0.24), false, false)
 
+	_build_arena_decorations()
+
 	enemy_zone = MeshInstance3D.new()
 	enemy_zone.name = "EnemyNoDeployZone"
 	var zone_mesh := BoxMesh.new()
@@ -268,6 +270,91 @@ func _build_arena() -> void:
 	deploy_marker.material_override = marker_valid_material
 	deploy_marker.visible = false
 	add_child(deploy_marker)
+
+func _build_arena_decorations() -> void:
+	# Shared MultiMesh batches add detail without creating dozens of draw calls.
+	var grass_mesh := SphereMesh.new()
+	grass_mesh.radius = 0.22
+	grass_mesh.height = 0.30
+	grass_mesh.radial_segments = 6
+	grass_mesh.rings = 3
+	var grass_material := StandardMaterial3D.new()
+	grass_material.albedo_color = Color(0.35, 0.57, 0.27)
+	grass_material.roughness = 1.0
+	var grass_positions: Array[Vector3] = [
+		Vector3(-5.35, -0.015, -9.2), Vector3(5.35, -0.015, -9.2),
+		Vector3(-5.35, -0.015, -6.0), Vector3(5.35, -0.015, -6.0),
+		Vector3(-5.35, -0.015, -3.0), Vector3(5.35, -0.015, -3.0),
+		Vector3(-5.35, -0.015, 3.0), Vector3(5.35, -0.015, 3.0),
+		Vector3(-5.35, -0.015, 6.0), Vector3(5.35, -0.015, 6.0),
+		Vector3(-5.35, -0.015, 9.2), Vector3(5.35, -0.015, 9.2)
+	]
+	var grass_batch := MultiMesh.new()
+	grass_batch.transform_format = MultiMesh.TRANSFORM_3D
+	grass_batch.mesh = grass_mesh
+	grass_batch.instance_count = grass_positions.size()
+	for i in range(grass_positions.size()):
+		var stretch := Vector3(1.0 + float(i % 3) * 0.18, 0.55 + float(i % 2) * 0.15, 0.9)
+		grass_batch.set_instance_transform(i, Transform3D(Basis().scaled(stretch), grass_positions[i]))
+	var grass_instance := MultiMeshInstance3D.new()
+	grass_instance.name = "ArenaGrassDetails"
+	grass_instance.multimesh = grass_batch
+	grass_instance.material_override = grass_material
+	add_child(grass_instance)
+
+	var stone_mesh := SphereMesh.new()
+	stone_mesh.radius = 0.28
+	stone_mesh.height = 0.24
+	stone_mesh.radial_segments = 6
+	stone_mesh.rings = 3
+	var stone_material := StandardMaterial3D.new()
+	stone_material.albedo_color = Color(0.43, 0.43, 0.39)
+	stone_material.roughness = 1.0
+	var stone_positions: Array[Vector3] = [
+		Vector3(-5.55, 0.015, -10.7), Vector3(5.55, 0.015, -10.7),
+		Vector3(-5.55, 0.015, -4.5), Vector3(5.55, 0.015, -4.5),
+		Vector3(-5.55, 0.015, 4.5), Vector3(5.55, 0.015, 4.5),
+		Vector3(-5.55, 0.015, 10.7), Vector3(5.55, 0.015, 10.7)
+	]
+	var stone_batch := MultiMesh.new()
+	stone_batch.transform_format = MultiMesh.TRANSFORM_3D
+	stone_batch.mesh = stone_mesh
+	stone_batch.instance_count = stone_positions.size()
+	for i in range(stone_positions.size()):
+		var stone_scale := Vector3(1.2 + float(i % 2) * 0.5, 0.55, 0.8 + float(i % 3) * 0.2)
+		stone_batch.set_instance_transform(i, Transform3D(Basis().scaled(stone_scale), stone_positions[i]))
+	var stone_instance := MultiMeshInstance3D.new()
+	stone_instance.name = "ArenaBorderStones"
+	stone_instance.multimesh = stone_batch
+	stone_instance.material_override = stone_material
+	add_child(stone_instance)
+
+	var ripple_mesh := SphereMesh.new()
+	ripple_mesh.radius = 0.18
+	ripple_mesh.height = 0.18
+	ripple_mesh.radial_segments = 8
+	ripple_mesh.rings = 3
+	var ripple_material := StandardMaterial3D.new()
+	ripple_material.albedo_color = Color(0.55, 0.82, 0.96, 0.42)
+	ripple_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	ripple_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	var ripple_positions: Array[Vector3] = [
+		Vector3(-4.5, 0.075, -0.34), Vector3(-2.4, 0.075, 0.30),
+		Vector3(-0.2, 0.075, -0.28), Vector3(2.1, 0.075, 0.34),
+		Vector3(4.35, 0.075, -0.32)
+	]
+	var ripple_batch := MultiMesh.new()
+	ripple_batch.transform_format = MultiMesh.TRANSFORM_3D
+	ripple_batch.mesh = ripple_mesh
+	ripple_batch.instance_count = ripple_positions.size()
+	for i in range(ripple_positions.size()):
+		var ripple_scale := Vector3(2.0, 0.10, 0.42)
+		ripple_batch.set_instance_transform(i, Transform3D(Basis().scaled(ripple_scale), ripple_positions[i]))
+	var ripple_instance := MultiMeshInstance3D.new()
+	ripple_instance.name = "RiverHighlights"
+	ripple_instance.multimesh = ripple_batch
+	ripple_instance.material_override = ripple_material
+	add_child(ripple_instance)
 
 func _snap_to_deployment_tile(point: Vector3) -> Vector3:
 	var tile_x := floorf(point.x / GRID_TILE_SIZE) * GRID_TILE_SIZE + GRID_TILE_SIZE * 0.5
@@ -672,11 +759,17 @@ func _damage_tower(index: int, damage: float) -> void:
 	var data: Dictionary = towers[index]
 	if bool(data.get("dead", false)):
 		return
-	data["hp"] = float(data["hp"]) - damage
+	data["hp"] = maxf(float(data["hp"]) - maxf(damage, 0.0), 0.0)
 	var ratio := clampf(float(data["hp"]) / float(data["max_hp"]), 0.0, 1.0)
 	var bar: MeshInstance3D = data["health_fill"]
 	bar.scale.x = maxf(ratio, 0.001)
 	bar.position.x = -0.70 * (1.0 - ratio)
+	# In Clash Royale the King Tower wakes up when it takes damage,
+	# not only when a Princess/Crown Tower is destroyed.
+	if bool(data["is_king"]) and float(data["hp"]) > 0.0 and not bool(data.get("active", false)):
+		towers[index] = data
+		_activate_king_tower(bool(data["is_player"]))
+		data = towers[index]
 	if float(data["hp"]) <= 0.0:
 		data["dead"] = true
 		_play_sound("tower")
