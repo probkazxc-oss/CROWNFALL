@@ -7,16 +7,14 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 jobs:
-  android:
-    name: Export debug APK
+  prepare-source:
+    name: Download source archive
     runs-on: ubuntu-latest
-    container:
-      image: barichello/godot-ci:4.4.1
-    timeout-minutes: 30
     steps:
-      - name: Download source archive (avoid Git SHA-1/SHA-256 mismatch)
+      - name: Download source archive on GitHub runner
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -25,8 +23,34 @@ jobs:
             -H "Authorization: Bearer ${GH_TOKEN}" \
             -H "Accept: application/vnd.github+json" \
             "${GITHUB_API_URL}/repos/${GITHUB_REPOSITORY}/tarball/${GITHUB_SHA}" \
-            --output /tmp/crownfall-source.tar.gz
-          tar -xzf /tmp/crownfall-source.tar.gz \
+            --output source.tar.gz
+          tar -tzf source.tar.gz >/dev/null
+      - name: Upload source archive
+        uses: actions/upload-artifact@v4
+        with:
+          name: crownfall-source
+          path: source.tar.gz
+          if-no-files-found: error
+          retention-days: 1
+
+  android:
+    name: Export debug APK
+    needs: prepare-source
+    runs-on: ubuntu-latest
+    container:
+      image: barichello/godot-ci:4.4.1
+    timeout-minutes: 30
+    steps:
+      - name: Download source archive artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: crownfall-source
+          path: /tmp/crownfall-source
+
+      - name: Extract and verify source
+        run: |
+          set -eu
+          tar -xzf /tmp/crownfall-source/source.tar.gz \
             --strip-components=1 -C "${GITHUB_WORKSPACE}"
           test -f "${GITHUB_WORKSPACE}/project.godot"
           test -f "${GITHUB_WORKSPACE}/scenes/main.tscn"
