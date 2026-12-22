@@ -5,10 +5,12 @@ const ARENA_LENGTH := 24.0
 const STARTING_ELIXIR := 5
 const MAX_ELIXIR := 10
 const KNIGHT_COST := 3
-const PLAYER_DEPLOY_MIN_Z := 1.0
+const PLAYER_DEPLOY_MIN_Z := 1.5
 const PLAYER_DEPLOY_MAX_Z := 10.5
-const PLAYER_DEPLOY_HALF_WIDTH := 5.2
-const DEPLOY_SNAP_Z := 1.15
+const PLAYER_DEPLOY_HALF_WIDTH := 5.5
+const GRID_TILE_SIZE := 1.0
+const GRID_HALF_WIDTH := 6.0
+const GRID_HALF_LENGTH := 12.0
 const DRAG_THRESHOLD := 28.0
 const UNIT_SPEED := 1.65
 const UNIT_ATTACK_RANGE := 1.2
@@ -35,6 +37,7 @@ var summon_button: Button
 var arena_camera: Camera3D
 var enemy_zone: MeshInstance3D
 var deploy_marker: MeshInstance3D
+var deployment_grid: Node3D
 var marker_valid_material: StandardMaterial3D
 var marker_invalid_material: StandardMaterial3D
 var drag_active := false
@@ -51,6 +54,7 @@ var next_unit_id := 1
 var crown_label: Label
 var timer_label: Label
 var projectiles: Array[Dictionary] = []
+var sound_enabled := true
 
 func _ready() -> void:
 	_build_arena()
@@ -86,6 +90,7 @@ func _begin_card_drag(screen_position: Vector2) -> void:
 		drag_origin = screen_position
 		enemy_zone.visible = true
 		deploy_marker.visible = true
+		deployment_grid.visible = true
 		_update_drag_preview(screen_position)
 
 func _finish_card_drag(screen_position: Vector2) -> void:
@@ -96,6 +101,7 @@ func _finish_card_drag(screen_position: Vector2) -> void:
 	drag_active = false
 	enemy_zone.visible = false
 	deploy_marker.visible = false
+	deployment_grid.visible = false
 	if not was_dragging:
 		return
 
@@ -112,11 +118,11 @@ func _update_drag_preview(screen_position: Vector2) -> void:
 		deploy_marker.visible = false
 		return
 	var point: Vector3 = hit
-	var snapped_z := clampf(point.z, PLAYER_DEPLOY_MIN_Z, PLAYER_DEPLOY_MAX_Z)
-	var snapped_x := clampf(point.x, -PLAYER_DEPLOY_HALF_WIDTH, PLAYER_DEPLOY_HALF_WIDTH)
-	deploy_marker.position = Vector3(snapped_x, 0.02, snapped_z)
-	var inside_arena := absf(point.x) <= ARENA_WIDTH * 0.5 and absf(point.z) <= ARENA_LENGTH * 0.5
-	deploy_marker.material_override = marker_valid_material if inside_arena else marker_invalid_material
+	var snapped := _snap_to_deployment_tile(point)
+	deploy_marker.position = Vector3(snapped.x, 0.025, snapped.z)
+	var inside_arena := absf(point.x) <= GRID_HALF_WIDTH and absf(point.z) <= GRID_HALF_LENGTH
+	var legal_tile := inside_arena and point.z >= 0.9 and point.z <= GRID_HALF_LENGTH
+	deploy_marker.material_override = marker_valid_material if legal_tile else marker_invalid_material
 	deploy_marker.visible = true
 
 func _try_deploy_at_screen(screen_position: Vector2) -> void:
@@ -125,19 +131,15 @@ func _try_deploy_at_screen(screen_position: Vector2) -> void:
 		message_label.text = "Не удалось определить место размещения"
 		return
 	var point: Vector3 = hit
-	var inside_arena := absf(point.x) <= ARENA_WIDTH * 0.5 and absf(point.z) <= ARENA_LENGTH * 0.5
-	if not inside_arena:
+	if absf(point.x) > GRID_HALF_WIDTH or absf(point.z) > GRID_HALF_LENGTH:
 		message_label.text = "Выбери клетку внутри арены"
 		return
-	# Snap the deployment to the nearest legal cell on the player's side.
-	# Keep the position across the lane (X) and clamp only the river-side axis (Z).
-	var spawn_x := clampf(point.x, -PLAYER_DEPLOY_HALF_WIDTH, PLAYER_DEPLOY_HALF_WIDTH)
-	var spawn_z := clampf(point.z, PLAYER_DEPLOY_MIN_Z, PLAYER_DEPLOY_MAX_Z)
-	if not is_equal_approx(spawn_z, point.z) or not is_equal_approx(spawn_x, point.x):
-		message_label.text = "Рыцарь размещён на ближайшей доступной клетке"
-	else:
-		message_label.text = "Рыцарь вступил в бой!"
-	_summon_at(Vector3(spawn_x, 0.8, spawn_z))
+	if point.z < 0.9:
+		message_label.text = "Нельзя размещать юнита на стороне противника"
+		return
+	var snapped := _snap_to_deployment_tile(point)
+	message_label.text = "Рыцарь размещён по клетке: X %.1f / Z %.1f" % [snapped.x, snapped.z]
+	_summon_at(Vector3(snapped.x, 0.8, snapped.z))
 
 func _process(delta: float) -> void:
 	if game_over:
@@ -184,6 +186,10 @@ func _build_arena() -> void:
 	_add_box("RedSideTint", Vector3(11.85, 0.018, 10.9), Vector3(0, -0.085, -6.45), Color(0.55, 0.16, 0.16, 0.16), true)
 	_add_box("River", Vector3(ARENA_WIDTH, 0.12, 1.8), Vector3(0, -0.005, 0), Color(0.10, 0.42, 0.72))
 	_add_box("RiverShimmer", Vector3(ARENA_WIDTH, 0.012, 0.12), Vector3(0, 0.061, 0), Color(0.38, 0.75, 0.92, 0.65), true)
+	_add_box("LeftLaneStripeBlue", Vector3(0.06, 0.012, 9.0), Vector3(-3.2, -0.06, 5.4), Color(0.72, 0.84, 0.98, 0.32), true)
+	_add_box("RightLaneStripeBlue", Vector3(0.06, 0.012, 9.0), Vector3(3.2, -0.06, 5.4), Color(0.72, 0.84, 0.98, 0.32), true)
+	_add_box("LeftLaneStripeRed", Vector3(0.06, 0.012, 9.0), Vector3(-3.2, -0.06, -5.4), Color(0.98, 0.72, 0.68, 0.32), true)
+	_add_box("RightLaneStripeRed", Vector3(0.06, 0.012, 9.0), Vector3(3.2, -0.06, -5.4), Color(0.98, 0.72, 0.68, 0.32), true)
 
 	for lane_x in [-3.2, 3.2]:
 		_add_box("BlueApproachPath", Vector3(2.15, 0.035, 5.2), Vector3(lane_x, -0.075, 3.45), Color(0.48, 0.40, 0.29))
@@ -221,12 +227,35 @@ func _build_arena() -> void:
 	enemy_zone.visible = false
 	add_child(enemy_zone)
 
+	deployment_grid = Node3D.new()
+	deployment_grid.name = "DeploymentGrid"
+	deployment_grid.visible = false
+	add_child(deployment_grid)
+	var grid_material := StandardMaterial3D.new()
+	grid_material.albedo_color = Color(0.82, 0.91, 0.98, 0.28)
+	grid_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	grid_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	for x in range(-6, 7):
+		var vertical := MeshInstance3D.new()
+		var vertical_mesh := BoxMesh.new()
+		vertical_mesh.size = Vector3(0.018, 0.008, 11.0)
+		vertical.mesh = vertical_mesh
+		vertical.material_override = grid_material
+		vertical.position = Vector3(float(x), -0.062, 6.5)
+		deployment_grid.add_child(vertical)
+	for z in range(1, 13):
+		var horizontal := MeshInstance3D.new()
+		var horizontal_mesh := BoxMesh.new()
+		horizontal_mesh.size = Vector3(12.0, 0.008, 0.018)
+		horizontal.mesh = horizontal_mesh
+		horizontal.material_override = grid_material
+		horizontal.position = Vector3(0, -0.062, float(z))
+		deployment_grid.add_child(horizontal)
+
 	deploy_marker = MeshInstance3D.new()
 	deploy_marker.name = "DeployPreview"
-	var marker_mesh := CylinderMesh.new()
-	marker_mesh.top_radius = 0.65
-	marker_mesh.bottom_radius = 0.65
-	marker_mesh.height = 0.045
+	var marker_mesh := BoxMesh.new()
+	marker_mesh.size = Vector3(0.92, 0.035, 0.92)
 	deploy_marker.mesh = marker_mesh
 	marker_valid_material = StandardMaterial3D.new()
 	marker_valid_material.albedo_color = Color(0.20, 0.95, 0.35, 0.72)
@@ -239,6 +268,13 @@ func _build_arena() -> void:
 	deploy_marker.material_override = marker_valid_material
 	deploy_marker.visible = false
 	add_child(deploy_marker)
+
+func _snap_to_deployment_tile(point: Vector3) -> Vector3:
+	var tile_x := floorf(point.x / GRID_TILE_SIZE) * GRID_TILE_SIZE + GRID_TILE_SIZE * 0.5
+	var tile_z := floorf(point.z / GRID_TILE_SIZE) * GRID_TILE_SIZE + GRID_TILE_SIZE * 0.5
+	tile_x = clampf(tile_x, -GRID_HALF_WIDTH + 0.5, GRID_HALF_WIDTH - 0.5)
+	tile_z = clampf(tile_z, PLAYER_DEPLOY_MIN_Z, PLAYER_DEPLOY_MAX_Z)
+	return Vector3(tile_x, 0.0, tile_z)
 
 func _build_camera() -> void:
 	arena_camera = Camera3D.new()
@@ -338,6 +374,7 @@ func _summon_at(spawn_position: Vector3) -> void:
 		return
 	elixir -= KNIGHT_COST
 	_spawn_unit(true, spawn_position)
+	_play_sound("spawn")
 	_update_ui()
 
 func _spawn_unit(is_player: bool, spawn_position: Vector3) -> void:
@@ -443,6 +480,7 @@ func _bot_think() -> void:
 			lane_x = -3.2 if node.position.x < 0.0 else 3.2
 	bot_elixir -= KNIGHT_COST
 	_spawn_unit(false, Vector3(lane_x, 0.8, -8.0))
+	_play_sound("spawn")
 	bot_timer = -2.0
 
 func _update_team_units(own_units: Array[Dictionary], opposing_units: Array[Dictionary], is_player: bool, delta: float) -> void:
