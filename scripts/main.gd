@@ -616,6 +616,8 @@ func _damage_tower(index: int, damage: float) -> void:
 				crowns_player += 1
 			_activate_king_tower(bool(data["is_player"]))
 			_update_ui()
+			if in_overtime:
+				_finish_match(not bool(data["is_player"]), "ВНЕЗАПНАЯ СМЕРТЬ")
 	towers[index] = data
 
 func _cleanup_dead_units() -> void:
@@ -880,19 +882,19 @@ func _finish_match_by_tower_health() -> void:
 	if player_crowns != enemy_crowns:
 		_finish_match(player_crowns > enemy_crowns, "ПО КОРОНАМ")
 		return
-	var player_lowest_ratio := 1.0
-	var enemy_lowest_ratio := 1.0
+	var player_lowest_hp := INF
+	var enemy_lowest_hp := INF
 	for tower_data in towers:
-		if bool(tower_data["is_king"]) or bool(tower_data.get("dead", false)):
+		if bool(tower_data.get("dead", false)):
 			continue
-		var ratio := float(tower_data["hp"]) / maxf(float(tower_data["max_hp"]), 1.0)
+		var tower_hp := float(tower_data["hp"])
 		if bool(tower_data["is_player"]):
-			player_lowest_ratio = minf(player_lowest_ratio, ratio)
+			player_lowest_hp = minf(player_lowest_hp, tower_hp)
 		else:
-			enemy_lowest_ratio = minf(enemy_lowest_ratio, ratio)
-	if player_lowest_ratio < enemy_lowest_ratio:
+			enemy_lowest_hp = minf(enemy_lowest_hp, tower_hp)
+	if player_lowest_hp < enemy_lowest_hp:
 		_finish_match(false, "ПО ЗДОРОВЬЮ БАШЕН")
-	elif enemy_lowest_ratio < player_lowest_ratio:
+	elif enemy_lowest_hp < player_lowest_hp:
 		_finish_match(true, "ПО ЗДОРОВЬЮ БАШЕН")
 	else:
 		game_over = true
