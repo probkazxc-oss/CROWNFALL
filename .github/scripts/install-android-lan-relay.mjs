@@ -170,6 +170,7 @@ const pluginSource = [
 '            start();',
 '        }',
 '',
+'        boolean isStarted() { return started; }',
 '        Exception getStartupError() { return startupError; }',
 '        boolean awaitStartup(long timeout, TimeUnit unit) throws InterruptedException { return startupLatch.await(timeout, unit); }',
 '',
