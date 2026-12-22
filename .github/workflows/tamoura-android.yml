@@ -45,6 +45,7 @@ jobs:
         run: |
           node .github/scripts/patch-tamoura-mobile.mjs
           git -C upstream diff --check
+          git -C upstream diff --stat
 
       - name: Record upstream revision
         id: upstream
