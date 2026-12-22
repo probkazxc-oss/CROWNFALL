@@ -59,5 +59,30 @@ replaceOnce(
   "optional post-processing disposal",
 );
 
+
+replaceOnce(
+  "  private syncProjectiles(state: BattleState): void {",
+  "  private syncProjectiles(state: BattleState, entityById: ReadonlyMap<number, BattleState[\\"entities\\"][number]>): void {",
+  "projectile entity lookup map",
+);
+
+replaceOnce(
+  "    this.syncProjectiles(state);",
+  "    // Resolve entity targets once per frame instead of scanning the full entity array per unit/projectile.\\n    const entityById = new Map(state.entities.map((entity) => [entity.id, entity]));\\n    this.syncProjectiles(state, entityById);",
+  "per-frame entity lookup map",
+);
+
+replaceOnce(
+  "const target = state.entities.find((o) => o.id === p.targetId);",
+  "const target = entityById.get(p.targetId);",
+  "projectile target lookup",
+);
+
+replaceOnce(
+  "state.entities.find((o) => o.id === e.targetId)",
+  "entityById.get(e.targetId ?? -1)",
+  "unit target lookups",
+);
+
 fs.writeFileSync(file, source);
 console.log("Applied CROWNFALL mobile performance tier to src/render3d/scene3d.ts");
