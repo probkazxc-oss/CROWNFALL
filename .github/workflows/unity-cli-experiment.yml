@@ -1,0 +1,38 @@
+name: CROWNFALL Unity CLI experiment
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: crownfall-unity-cli-experiment
+  cancel-in-progress: false
+
+jobs:
+  install-unity-without-hub:
+    name: Install Unity Editor and Android module using standalone CLI
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Install official Unity CLI (no Unity Hub desktop app)
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -fsSL https://unity.com/install.sh | bash
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          "$HOME/.local/bin/unity" --version
+
+      - name: Install the pinned Unity Editor and Android build module
+        shell: bash
+        run: |
+          set -euo pipefail
+          "$HOME/.local/bin/unity" install 6000.0.51f1 -m android
+
+      - name: Verify installed editor
+        shell: bash
+        run: |
+          set -euo pipefail
+          "$HOME/.local/bin/unity" editors -i
+          echo "Unity CLI installation completed. No license activation or APK build was attempted."
