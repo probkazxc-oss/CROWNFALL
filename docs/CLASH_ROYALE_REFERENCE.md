@@ -11,11 +11,11 @@
 |---|---|---|---|
 | Main battle duration | 3 minutes | Supercell's current Elixir help page describes minutes 1–3 of battle. The historical 2019 rules update states the full match became 5 minutes. | Our current prototype uses 3 minutes. |
 | Overtime | Up to 2 additional minutes | Supercell's current Elixir page documents overtime minutes 4 and 5; 2019 update explicitly says overtime lasts 2 minutes. | Our prototype currently uses only 1 minute. |
-| Elixir generation, minute 1 | x1 | Official Supercell support | Prototype rate needs calibration. |
+| Elixir generation, minute 1 | x1 | Official Supercell support | Prototype rate: 2.8 seconds per elixir at x1; x2 and x3 scale by the multiplier. |
 | Elixir generation, minute 2 | x1 | Official Supercell support | Prototype rate needs calibration. |
-| Elixir generation, minute 3 | x2 | Official Supercell support | Prototype currently switches to double elixir only in its final minute; timing needs correction. |
-| Elixir generation, overtime minute 1 | x2 | Official Supercell support | Not implemented to reference timing yet. |
-| Elixir generation, overtime minute 2 | x3 | Official Supercell support | Not implemented. |
+| Elixir generation, minute 3 | x2 | Official Supercell support | Implemented: double elixir starts at the beginning of minute 3. |
+| Elixir generation, overtime minute 1 | x2 | Official Supercell support | Implemented: double elixir for the first overtime minute. |
+| Elixir generation, overtime minute 2 | x3 | Official Supercell support | Implemented: triple elixir in the final overtime minute. |
 | Card cycle | After playing a card, play four other cards before it returns to the hand. | Supercell 1v1 help page | Planned; verify implementation when deck/hand work resumes. |
 
 Sources:
@@ -101,13 +101,14 @@ Do not assume all towers share the same values or behavior.
 
 ## 7. Known differences in the current CROWNFALL prototype
 
-Based on the current project notes, the prototype currently has a 3-minute main timer and 1-minute overtime, with a simplified double-elixir phase. This differs from the documented standard Clash Royale schedule:
+The prototype now follows the documented standard match duration and elixir phase schedule:
 
-- Reference: 3-minute regulation + up to 2-minute overtime.
-- Reference elixir: x1 / x1 / x2 / x2 / x3 by minute.
-- Current prototype: 3-minute regulation + 1-minute overtime; simplified x2 timing.
+- Regulation: 3 minutes.
+- Overtime: up to 2 minutes.
+- Elixir: x1 / x1 / x2 / x2 / x3 by minute.
+- Prototype generation interval: 2.8 seconds at x1, scaled by the multiplier.
 
-These are comparison notes, not an instruction to change the code immediately. We should first finish and test the current arena, deployment, combat, and tower systems, then update match timing as a separate verified task.
+The Knight prototype uses scaled CROWNFALL balance values (160 HP / 24 damage), not the reference game's level-11 raw values. Its combat timing and target class follow the reference baseline: 3 elixir, ground targets, 1.2-second hit interval, 0.5-second first hit, and medium melee range.
 
 ## 8. Research log
 
