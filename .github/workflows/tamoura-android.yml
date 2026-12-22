@@ -1,4 +1,5 @@
 name: Tamoura Android APK
+# Build workflow is intentionally triggered by mobile patch updates.
 
 on:
   push:
