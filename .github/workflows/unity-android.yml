@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - unity-migration
+  workflow_dispatch:
 
 permissions:
   contents: read
