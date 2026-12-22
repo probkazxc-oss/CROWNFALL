@@ -1,20 +1,37 @@
 import fs from "node:fs";
 import path from "node:path";
 
-const androidRoot = "upstream/android";
-const mainActivityPath = path.join(androidRoot, "app/src/main/java/com/crownfall/game/MainActivity.java");
-const manifestPath = path.join(androidRoot, "app/src/main/AndroidManifest.xml");
-const gradlePath = path.join(androidRoot, "app/build.gradle");
+const androidRoot = fs.existsSync(path.join("android", "app", "build.gradle")) ? "android" : path.join("upstream", "android");
+const androidAppRoot = path.join(androidRoot, "app");
+const javaRoot = path.join(androidAppRoot, "src/main/java");
+
+function findMainActivity(directory) {
+  if (!fs.existsSync(directory)) throw new Error("Android Java source directory is missing: " + directory);
+  for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
+    const fullPath = path.join(directory, entry.name);
+    if (entry.isDirectory()) {
+      const match = findMainActivity(fullPath);
+      if (match) return match;
+    } else if (entry.isFile() && entry.name === "MainActivity.java") {
+      return fullPath;
+    }
+  }
+  return null;
+}
+
+const mainActivityPath = findMainActivity(javaRoot);
+const manifestPath = path.join(androidAppRoot, "src/main/AndroidManifest.xml");
+const gradlePath = path.join(androidAppRoot, "build.gradle");
 
 for (const file of [mainActivityPath, manifestPath, gradlePath]) {
-  if (!fs.existsSync(file)) throw new Error("Missing generated Capacitor Android file: " + file);
+  if (!file || !fs.existsSync(file)) throw new Error("Missing generated Capacitor Android file: " + file);
 }
 
 const mainActivity = fs.readFileSync(mainActivityPath, "utf8");
 const packageMatch = mainActivity.match(/^package\s+([A-Za-z0-9_.]+);/m);
 if (!packageMatch) throw new Error("Could not detect Android app package from MainActivity.java");
 const packageName = packageMatch[1];
-const packageDir = path.join(androidRoot, "app/src/main/java", ...packageName.split("."));
+const packageDir = path.dirname(mainActivityPath);
 fs.mkdirSync(packageDir, { recursive: true });
 
 const pluginSource = [
@@ -295,9 +312,18 @@ if (!activity.includes("import android.os.Bundle;")) {
   activity = activity.replace(packageMatch[0], packageMatch[0] + "\n\nimport android.os.Bundle;");
 }
 if (!activity.includes("registerPlugin(LocalRelayPlugin.class)")) {
-  const classStart = "public class MainActivity extends BridgeActivity {";
-  if (!activity.includes(classStart)) throw new Error("Unexpected MainActivity.java structure.");
-  activity = activity.replace(classStart, classStart + "\n    @Override\n    public void onCreate(Bundle savedInstanceState) {\n        registerPlugin(LocalRelayPlugin.class);\n        super.onCreate(savedInstanceState);\n    }\n");
+  const emptyClass = /public class MainActivity extends BridgeActivity\s*\{\s*\}/;
+  if (!emptyClass.test(activity)) throw new Error("Unexpected MainActivity.java structure; could not find the empty BridgeActivity subclass.");
+  activity = activity.replace(
+    emptyClass,
+    "public class MainActivity extends BridgeActivity {\n" +
+      "    @Override\n" +
+      "    public void onCreate(Bundle savedInstanceState) {\n" +
+      "        registerPlugin(LocalRelayPlugin.class);\n" +
+      "        super.onCreate(savedInstanceState);\n" +
+      "    }\n" +
+      "}",
+  );
 }
 fs.writeFileSync(mainActivityPath, activity);
 
