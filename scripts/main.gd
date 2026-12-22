@@ -38,6 +38,12 @@ var marker_invalid_material: StandardMaterial3D
 var drag_active := false
 var drag_origin := Vector2.ZERO
 var game_over := false
+var match_time_left := 180.0
+var overtime_left := 60.0
+var in_overtime := false
+var double_elixir := false
+var timer_label: Label
+var projectiles: Array[Dictionary] = []
 
 func _ready() -> void:
 	_build_arena()
@@ -45,6 +51,7 @@ func _ready() -> void:
 	_build_lighting()
 	_build_ui()
 	message_label.text = "Зажми карту и перетащи на свою половину"
+	_update_match_clock_label()
 	_update_ui()
 
 func _input(event: InputEvent) -> void:
@@ -125,14 +132,17 @@ func _process(delta: float) -> void:
 	if game_over:
 		return
 
+	_update_match_clock(delta)
 	elixir_timer += delta
-	if elixir_timer >= 1.8:
+	var player_elixir_interval := 0.9 if double_elixir else 1.8
+	if elixir_timer >= player_elixir_interval:
 		elixir_timer = 0.0
 		elixir = mini(elixir + 1, MAX_ELIXIR)
 		_update_ui()
 
 	bot_elixir_timer += delta
-	if bot_elixir_timer >= 2.0:
+	var bot_elixir_interval := 1.0 if double_elixir else 2.0
+	if bot_elixir_timer >= bot_elixir_interval:
 		bot_elixir_timer = 0.0
 		bot_elixir = mini(bot_elixir + 1, MAX_ELIXIR)
 
@@ -144,6 +154,7 @@ func _process(delta: float) -> void:
 	_update_team_units(player_units, enemy_units, true, delta)
 	_update_team_units(enemy_units, player_units, false, delta)
 	_update_towers(delta)
+	_update_projectiles(delta)
 	_cleanup_dead_units()
 	_cleanup_dead_towers()
 
@@ -206,12 +217,12 @@ func _build_arena() -> void:
 func _build_camera() -> void:
 	arena_camera = Camera3D.new()
 	arena_camera.name = "ArenaCamera"
-	arena_camera.position = Vector3(0, 28, 23)
-	arena_camera.look_at(Vector3(0, 0, 0), Vector3.UP)
+	arena_camera.position = Vector3(0, 25, 21)
 	arena_camera.projection = Camera3D.PROJECTION_ORTHOGONAL
 	arena_camera.size = 27.0
 	arena_camera.current = true
 	add_child(arena_camera)
+	arena_camera.look_at(Vector3(0, 0, 0), Vector3.UP)
 
 func _build_lighting() -> void:
 	var light := DirectionalLight3D.new()
@@ -221,10 +232,11 @@ func _build_lighting() -> void:
 
 	var environment := WorldEnvironment.new()
 	var env := Environment.new()
-	env.background_mode = Environment.BG_SKY
+	env.background_mode = Environment.BG_COLOR
+	env.background_color = Color(0.38, 0.58, 0.76)
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color(0.62, 0.68, 0.78)
-	env.ambient_light_energy = 0.8
+	env.ambient_light_color = Color(0.78, 0.82, 0.90)
+	env.ambient_light_energy = 1.0
 	environment.environment = env
 	add_child(environment)
 
@@ -246,8 +258,15 @@ func _build_ui() -> void:
 	elixir_label = Label.new()
 	elixir_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	elixir_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	elixir_label.add_theme_font_size_override("font_size", 23)
+	elixir_label.add_theme_font_size_override("font_size", 20)
 	row.add_child(elixir_label)
+
+	timer_label = Label.new()
+	timer_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	timer_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	timer_label.custom_minimum_size = Vector2(72, 0)
+	timer_label.add_theme_font_size_override("font_size", 20)
+	row.add_child(timer_label)
 
 	summon_button = Button.new()
 	summon_button.text = "Рыцарь · 3"
@@ -304,7 +323,8 @@ func _spawn_unit(is_player: bool, spawn_position: Vector3) -> void:
 		"cooldown": 0.25,
 		"damage": UNIT_DAMAGE,
 		"speed": UNIT_SPEED,
-		"dead": false
+		"dead": false,
+		"age": 0.0
 	}
 	if is_player:
 		player_units.append(unit_data)
@@ -357,18 +377,28 @@ func _update_team_units(own_units: Array[Dictionary], opposing_units: Array[Dict
 			target_position = target_tower.position
 
 		var distance := Vector2(node.position.x, node.position.z).distance_to(Vector2(target_position.x, target_position.z))
+		data["age"] = float(data.get("age", 0.0)) + delta
+		node.position.y = 0.8 + sin(float(data["age"]) * 7.0) * 0.035
 		var attack_range := UNIT_ATTACK_RANGE if target_is_unit else 1.55
 		if distance <= attack_range:
 			if float(data["cooldown"]) <= 0.0:
 				data["cooldown"] = UNIT_ATTACK_RATE
 				if target_is_unit:
+					var melee_target: Node3D = opposing_units[target_index]["node"]
+					_spawn_hit_effect(melee_target.global_position + Vector3(0, 0.8, 0), Color(1.0, 0.72, 0.32))
 					_damage_unit(opposing_units, target_index, float(data["damage"]))
 				else:
-					_damage_tower(_nearest_living_tower(not is_player, node.position), float(data["damage"]))
+					var tower_target_index := _nearest_living_tower(not is_player, node.position)
+					if tower_target_index >= 0:
+						var tower_target: Node3D = towers[tower_target_index]["node"]
+						_spawn_hit_effect(tower_target.global_position + Vector3(0, 1.0, 0), Color(1.0, 0.72, 0.32))
+						_damage_tower(tower_target_index, float(data["damage"]))
 		else:
-			var direction := Vector3(target_position.x - node.position.x, 0.0, target_position.z - node.position.z)
+			var waypoint := _movement_waypoint(node.position, target_position)
+			var direction := Vector3(waypoint.x - node.position.x, 0.0, waypoint.z - node.position.z)
 			if direction.length() > 0.01:
 				node.position += direction.normalized() * float(data["speed"]) * delta
+				node.rotation.y = atan2(direction.x, direction.z)
 		own_units[i] = data
 
 func _nearest_living_unit(unit_list: Array[Dictionary], from_position: Vector3, max_distance: float) -> int:
@@ -414,7 +444,9 @@ func _damage_unit(unit_list: Array[Dictionary], index: int, damage: float) -> vo
 		data["dead"] = true
 		var node: Node3D = data["node"]
 		if is_instance_valid(node):
-			node.queue_free()
+			var death_tween := create_tween()
+			death_tween.tween_property(node, "scale", Vector3(0.05, 0.05, 0.05), 0.22)
+			death_tween.tween_callback(node.queue_free)
 	unit_list[index] = data
 
 func _update_towers(delta: float) -> void:
@@ -432,7 +464,8 @@ func _update_towers(delta: float) -> void:
 		var target_index := _nearest_living_unit(target_list, node.position, TOWER_RANGE)
 		if target_index >= 0 and float(data["cooldown"]) <= 0.0:
 			data["cooldown"] = TOWER_ATTACK_RATE
-			_damage_unit(target_list, target_index, TOWER_DAMAGE)
+			var target_node: Node3D = target_list[target_index]["node"]
+			_spawn_projectile(node.global_position + Vector3(0, 1.8, 0), target_node, TOWER_DAMAGE, Color(1.0, 0.82, 0.30))
 		towers[i] = data
 
 func _damage_tower(index: int, damage: float) -> void:
@@ -450,7 +483,11 @@ func _damage_tower(index: int, damage: float) -> void:
 		data["dead"] = true
 		var tower_node: Node3D = data["node"]
 		if is_instance_valid(tower_node):
-			tower_node.queue_free()
+			var collapse := create_tween()
+			collapse.set_parallel(true)
+			collapse.tween_property(tower_node, "scale", Vector3(1.15, 0.08, 1.15), 0.45)
+			collapse.tween_property(tower_node, "rotation:z", 0.35, 0.45)
+			collapse.chain().tween_callback(tower_node.queue_free)
 		if bool(data["is_king"]):
 			game_over = true
 			message_label.text = "ПОБЕДА!" if not bool(data["is_player"]) else "ПОРАЖЕНИЕ"
@@ -557,4 +594,133 @@ func _add_box(box_name: String, box_size: Vector3, box_position: Vector3, color:
 
 func _update_ui() -> void:
 	if is_instance_valid(elixir_label):
-		elixir_label.text = "ЭЛИКСИР: %d / %d" % [elixir, MAX_ELIXIR]
+		var prefix := "ЭЛИКСИР ×2: " if double_elixir else "ЭЛИКСИР: "
+		elixir_label.text = prefix + "%d / %d" % [elixir, MAX_ELIXIR]
+
+func _movement_waypoint(from_position: Vector3, target_position: Vector3) -> Vector3:
+	var from_side := signf(from_position.z)
+	var target_side := signf(target_position.z)
+	if from_side != 0.0 and target_side != 0.0 and from_side != target_side:
+		var bridge_x := -3.2 if absf(from_position.x + 3.2) < absf(from_position.x - 3.2) else 3.2
+		if absf(from_position.z) > 1.25:
+			return Vector3(bridge_x, from_position.y, signf(from_position.z) * 0.45)
+	return target_position
+
+func _spawn_projectile(start_position: Vector3, target: Node3D, damage: float, color: Color) -> void:
+	if not is_instance_valid(target):
+		return
+	var shot := MeshInstance3D.new()
+	var mesh := SphereMesh.new()
+	mesh.radius = 0.13
+	mesh.height = 0.26
+	shot.mesh = mesh
+	var material := StandardMaterial3D.new()
+	material.albedo_color = color
+	material.emission_enabled = true
+	material.emission = color
+	material.emission_energy_multiplier = 1.8
+	shot.material_override = material
+	shot.global_position = start_position
+	add_child(shot)
+	projectiles.append({"node": shot, "target": target, "damage": damage, "speed": 12.0, "color": color})
+
+func _update_projectiles(delta: float) -> void:
+	var remaining: Array[Dictionary] = []
+	for shot_data in projectiles:
+		var shot: Node3D = shot_data["node"]
+		var target: Node3D = shot_data["target"]
+		if not is_instance_valid(shot) or not is_instance_valid(target):
+			if is_instance_valid(shot):
+				shot.queue_free()
+			continue
+		var destination := target.global_position + Vector3(0, 0.8, 0)
+		var offset := destination - shot.global_position
+		if offset.length() <= float(shot_data["speed"]) * delta + 0.25:
+			_spawn_hit_effect(destination, shot_data["color"])
+			_apply_projectile_damage(target, float(shot_data["damage"]))
+			shot.queue_free()
+		else:
+			shot.global_position += offset.normalized() * float(shot_data["speed"]) * delta
+			remaining.append(shot_data)
+	projectiles = remaining
+
+func _apply_projectile_damage(target: Node3D, damage: float) -> void:
+	for i in range(player_units.size()):
+		if player_units[i]["node"] == target:
+			_damage_unit(player_units, i, damage)
+			return
+	for i in range(enemy_units.size()):
+		if enemy_units[i]["node"] == target:
+			_damage_unit(enemy_units, i, damage)
+			return
+
+func _spawn_hit_effect(at_position: Vector3, color: Color) -> void:
+	var flash := MeshInstance3D.new()
+	var mesh := SphereMesh.new()
+	mesh.radius = 0.22
+	mesh.height = 0.44
+	flash.mesh = mesh
+	var material := StandardMaterial3D.new()
+	material.albedo_color = color
+	material.emission_enabled = true
+	material.emission = color
+	material.emission_energy_multiplier = 2.0
+	flash.material_override = material
+	flash.position = at_position
+	flash.scale = Vector3(0.35, 0.35, 0.35)
+	add_child(flash)
+	var tween := create_tween()
+	tween.tween_property(flash, "scale", Vector3(1.6, 1.6, 1.6), 0.16)
+	tween.tween_callback(flash.queue_free)
+
+func _update_match_clock(delta: float) -> void:
+	if in_overtime:
+		overtime_left -= delta
+		if overtime_left <= 0.0:
+			_finish_match_by_tower_health()
+	else:
+		match_time_left -= delta
+		if match_time_left <= 60.0 and not double_elixir:
+			double_elixir = true
+			message_label.text = "ДВОЙНОЙ ЭЛИКСИР!"
+			_update_ui()
+		if match_time_left <= 0.0:
+			match_time_left = 0.0
+			if _living_tower_count(true) != _living_tower_count(false):
+				_finish_match_by_tower_health()
+			else:
+				in_overtime = true
+				overtime_left = 60.0
+				message_label.text = "ДОПОЛНИТЕЛЬНОЕ ВРЕМЯ!"
+	_update_match_clock_label()
+
+func _living_tower_count(player_side: bool) -> int:
+	var count := 0
+	for tower_data in towers:
+		if bool(tower_data["is_player"]) == player_side and not bool(tower_data.get("dead", false)):
+			count += 1
+	return count
+
+func _finish_match_by_tower_health() -> void:
+	game_over = true
+	var blue_hp := 0.0
+	var red_hp := 0.0
+	for tower_data in towers:
+		if bool(tower_data["is_player"]):
+			blue_hp += float(tower_data["hp"])
+		else:
+			red_hp += float(tower_data["hp"])
+	if blue_hp > red_hp:
+		message_label.text = "ПОБЕДА ПО ЗДОРОВЬЮ БАШЕН!"
+	elif red_hp > blue_hp:
+		message_label.text = "ПОРАЖЕНИЕ ПО ЗДОРОВЬЮ БАШЕН"
+	else:
+		message_label.text = "НИЧЬЯ!"
+
+func _update_match_clock_label() -> void:
+	if not is_instance_valid(timer_label):
+		return
+	var seconds_left := int(ceil(overtime_left if in_overtime else match_time_left))
+	var minutes := seconds_left / 60
+	var seconds := seconds_left % 60
+	timer_label.text = ("ДОП. " if in_overtime else "") + "%02d:%02d" % [minutes, seconds]
