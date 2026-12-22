@@ -1,6 +1,6 @@
 import fs from "node:fs";
 
-const file = "src/render3d/scene3d.ts";
+const file = "upstream/src/render3d/scene3d.ts";
 let source = fs.readFileSync(file, "utf8");
 
 function replaceOnce(before, after, label) {
