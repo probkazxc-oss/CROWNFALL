@@ -452,6 +452,10 @@ fs.writeFileSync("upstream/src/main.ts", optMain);
 let optScene = fs.readFileSync("upstream/src/render3d/scene3d.ts", "utf8");
 optScene = replaceStrict(optScene, "  private readonly views = new Map<number, EntityView>();", '  private readonly views = new Map<number, EntityView>();\n  private readonly entityLookup = new Map<number, BattleState["entities"][number]>();', "persistent renderer entity map");
 optScene = replaceStrict(optScene, "    const entityById = new Map(state.entities.map((entity) => [entity.id, entity]));\n    this.syncProjectiles(state, entityById);", "    this.entityLookup.clear();\n    for (const entity of state.entities) this.entityLookup.set(entity.id, entity);\n    this.syncProjectiles(state, this.entityLookup);", "reuse renderer entity map");
+const staleEntityLookups = "entityById.get(e.targetId ?? -1)";
+const staleEntityLookupCount = optScene.split(staleEntityLookups).length - 1;
+if (staleEntityLookupCount !== 4) throw new Error("Expected four render target lookups to reuse the persistent map, found " + staleEntityLookupCount);
+optScene = optScene.split(staleEntityLookups).join("this.entityLookup.get(e.targetId ?? -1)");
 
 optScene = replaceStrict(optScene, "/** Unlit hot material: ignores lights and skips tone mapping. */",
   'const sharedRenderGeometries = new Map<string, THREE.BufferGeometry>();\nfunction sharedRenderGeometry<T extends THREE.BufferGeometry>(key: string, create: () => T): T {\n  let geometry = sharedRenderGeometries.get(key);\n  if (!geometry) {\n    geometry = create();\n    geometry.userData.shared = true;\n    sharedRenderGeometries.set(key, geometry);\n  }\n  return geometry as T;\n}\n\n/** Unlit hot material: ignores lights and skips tone mapping. */',
