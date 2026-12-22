@@ -1,6 +1,9 @@
 name: CROWNFALL Unity CLI experiment
 
 on:
+  push:
+    branches:
+      - unity-cli-experiment
   workflow_dispatch:
 
 permissions:
