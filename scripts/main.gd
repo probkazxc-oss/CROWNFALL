@@ -688,8 +688,11 @@ func _update_match_clock(delta: float) -> void:
 			_update_ui()
 		if match_time_left <= 0.0:
 			match_time_left = 0.0
-			if _living_tower_count(true) != _living_tower_count(false):
-				_finish_match_by_tower_health()
+			var blue_towers := _living_tower_count(true)
+			var red_towers := _living_tower_count(false)
+			if blue_towers != red_towers:
+				game_over = true
+				message_label.text = "ПОБЕДА ПО КОЛИЧЕСТВУ БАШЕН!" if blue_towers > red_towers else "ПОРАЖЕНИЕ ПО КОЛИЧЕСТВУ БАШЕН"
 			else:
 				in_overtime = true
 				overtime_left = 60.0
