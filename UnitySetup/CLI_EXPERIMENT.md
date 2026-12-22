@@ -21,3 +21,4 @@ The third-party `game-ci/unity-license-activate` project automates browser login
 A successful run proves only that the CLI, Editor, and Android module can be installed on the runner without the Unity Hub desktop app. It does NOT prove that Unity can be licensed, that the project imports/compiles, or that an APK can be built.
 
 No project files, gameplay code, or license secrets are changed by this experiment.
+
