@@ -1,0 +1,106 @@
+name: Tamoura Android APK
+
+on:
+  push:
+    branches:
+      - tamoura-mobile
+    paths:
+      - ".github/workflows/tamoura-android.yml"
+      - "docs/TAMOURA_ANDROID_PORT.md"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: tamoura-android-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout CROWNFALL build configuration
+        uses: actions/checkout@v4
+
+      - name: Checkout upstream game
+        uses: actions/checkout@v4
+        with:
+          repository: Tamoura/clash-royale-clone
+          ref: main
+          path: upstream
+
+      - name: Record upstream revision
+        id: upstream
+        working-directory: upstream
+        run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: upstream/package-lock.json
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK 35
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Install upstream dependencies
+        working-directory: upstream
+        run: npm ci
+
+      - name: Run upstream simulation tests
+        working-directory: upstream
+        run: npm test
+
+      - name: Build upstream web game
+        working-directory: upstream
+        run: npm run build
+
+      - name: Add Capacitor Android wrapper
+        working-directory: upstream
+        run: |
+          npm install --no-save @capacitor/core@7.4.3 @capacitor/cli@7.4.3 @capacitor/android@7.4.3
+          cat > capacitor.config.json <<'EOF'
+          {
+            "appId": "com.crownfall.game",
+            "appName": "CROWNFALL",
+            "webDir": "dist",
+            "bundledWebRuntime": false
+          }
+          EOF
+          npx cap add android
+          npx cap sync android
+
+      - name: Build debug APK
+        working-directory: upstream/android
+        run: ./gradlew --no-daemon assembleDebug
+
+      - name: Verify APK exists
+        run: |
+          test -s upstream/android/app/build/outputs/apk/debug/app-debug.apk
+          ls -lh upstream/android/app/build/outputs/apk/debug/app-debug.apk
+
+      - name: Publish private test APK
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: tamoura-android-debug
+          name: CROWNFALL Android test build
+          prerelease: true
+          make_latest: false
+          overwrite_files: true
+          body: |
+            Experimental Android wrapper around the upstream Tamoura browser game.
+            Upstream revision: ${{ steps.upstream.outputs.sha }}
+
+            This build is for private testing. The LAN relay still requires a separate Node.js host.
+          files: upstream/android/app/build/outputs/apk/debug/app-debug.apk
