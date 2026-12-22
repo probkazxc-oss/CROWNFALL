@@ -503,76 +503,36 @@ func _update_team_units(own_units: Array[Dictionary], opposing_units: Array[Dict
 			continue
 
 		data["cooldown"] = maxf(float(data["cooldown"]) - delta, 0.0)
-		var target_kind := String(data.get("target_kind", ""))
-		var target_unit_index := -1
-		var target_tower_index := -1
+		# Clash Royale-style target selection: choose the nearest valid enemy,
+		# whether it is a troop or a tower. Re-evaluate continuously as the fight moves.
+		var target_unit_index := _nearest_living_unit(opposing_units, node.position, UNIT_AGGRO_RANGE)
+		var target_tower_index := _nearest_living_tower(not is_player, node.position)
+		var target_is_unit := false
 		var target_node: Node3D = null
 
-		# Lock a troop target until it dies or leaves the extended aggro radius.
-		if target_kind == "unit":
-			target_unit_index = _find_unit_by_id(opposing_units, int(data.get("target_unit_id", -1)))
-			if target_unit_index >= 0:
-				target_node = opposing_units[target_unit_index]["node"]
-				if not is_instance_valid(target_node) or _flat_distance(node.position, target_node.position) > UNIT_AGGRO_RANGE * 1.5:
-					target_unit_index = -1
-					target_node = null
-			if target_unit_index < 0:
-				target_kind = ""
-				data.erase("target_unit_id")
+		var unit_distance := INF
+		if target_unit_index >= 0:
+			var candidate_unit: Node3D = opposing_units[target_unit_index]["node"]
+			unit_distance = _flat_distance(node.position, candidate_unit.position)
 
-		# A nearby defender can pull a troop away from a tower once.
-		if target_kind == "tower":
-			var interrupt_index := _nearest_living_unit(opposing_units, node.position, UNIT_AGGRO_RANGE)
-			if interrupt_index >= 0:
-				target_kind = "unit"
-				target_unit_index = interrupt_index
-				target_node = opposing_units[interrupt_index]["node"]
-				data["target_unit_id"] = int(opposing_units[interrupt_index]["id"])
-				data.erase("target_tower_node")
+		var tower_distance := INF
+		if target_tower_index >= 0:
+			var candidate_tower: Node3D = towers[target_tower_index]["node"]
+			tower_distance = _flat_distance(node.position, candidate_tower.position)
 
-		if target_kind == "":
-			target_unit_index = _nearest_living_unit(opposing_units, node.position, UNIT_AGGRO_RANGE)
-			if target_unit_index >= 0:
-				target_kind = "unit"
-				target_node = opposing_units[target_unit_index]["node"]
-				data["target_unit_id"] = int(opposing_units[target_unit_index]["id"])
-			else:
-				target_tower_index = _nearest_living_tower(not is_player, node.position)
-				if target_tower_index >= 0:
-					target_kind = "tower"
-					target_node = towers[target_tower_index]["node"]
-					data["target_tower_node"] = target_node
-			if target_kind == "":
-				own_units[i] = data
-				continue
-
-		if target_kind == "unit":
-			target_unit_index = _find_unit_by_id(opposing_units, int(data.get("target_unit_id", -1)))
-			if target_unit_index < 0:
-				data.erase("target_kind")
-				data.erase("target_unit_id")
-				own_units[i] = data
-				continue
+		if target_unit_index >= 0 and unit_distance <= tower_distance:
+			target_is_unit = true
 			target_node = opposing_units[target_unit_index]["node"]
+		elif target_tower_index >= 0:
+			target_node = towers[target_tower_index]["node"]
 		else:
-			target_node = data.get("target_tower_node")
-			if not is_instance_valid(target_node):
-				data.erase("target_kind")
-				data.erase("target_tower_node")
-				own_units[i] = data
-				continue
-			target_tower_index = _find_tower_by_node(target_node)
-			if target_tower_index < 0:
-				data.erase("target_kind")
-				data.erase("target_tower_node")
-				own_units[i] = data
-				continue
+			own_units[i] = data
+			continue
 
 		var target_position: Vector3 = target_node.position
 		var distance := _flat_distance(node.position, target_position)
 		data["age"] = float(data.get("age", 0.0)) + delta
 		node.position.y = 0.8 + sin(float(data["age"]) * 7.0) * 0.035
-		var target_is_unit := target_kind == "unit"
 		var attack_range := UNIT_ATTACK_RANGE if target_is_unit else 1.55
 		if distance <= attack_range:
 			if float(data["cooldown"]) <= 0.0:
@@ -598,7 +558,6 @@ func _update_team_units(own_units: Array[Dictionary], opposing_units: Array[Dict
 			if direction.length() > 0.01:
 				node.position += direction.normalized() * float(data["speed"]) * delta
 				node.rotation.y = atan2(direction.x, direction.z)
-		data["target_kind"] = target_kind
 		own_units[i] = data
 
 func _flat_distance(a: Vector3, b: Vector3) -> float:
