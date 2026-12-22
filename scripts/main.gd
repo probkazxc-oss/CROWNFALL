@@ -11,11 +11,13 @@ const PLAYER_DEPLOY_HALF_WIDTH := 5.2
 const DEPLOY_SNAP_Z := 1.15
 const DRAG_THRESHOLD := 28.0
 const UNIT_SPEED := 1.65
-const UNIT_ATTACK_RANGE := 1.25
+const UNIT_ATTACK_RANGE := 1.2
 const UNIT_AGGRO_RANGE := 4.0
 const UNIT_DAMAGE := 24.0
-const UNIT_ATTACK_RATE := 0.95
+const UNIT_ATTACK_RATE := 1.2
+const UNIT_FIRST_HIT := 0.5
 const TOWER_RANGE := 5.8
+const BASE_ELIXIR_INTERVAL := 2.8
 const TOWER_DAMAGE := 16.0
 const TOWER_ATTACK_RATE := 1.15
 
@@ -45,6 +47,8 @@ var elixir_multiplier := 1
 var king_activated := {true: false, false: false}
 var crowns_player := 0
 var crowns_enemy := 0
+var next_unit_id := 1
+var crown_label: Label
 var timer_label: Label
 var projectiles: Array[Dictionary] = []
 
@@ -141,7 +145,7 @@ func _process(delta: float) -> void:
 
 	_update_match_clock(delta)
 	elixir_timer += delta
-	var elixir_interval := 1.8 / float(elixir_multiplier)
+	var elixir_interval := BASE_ELIXIR_INTERVAL / float(elixir_multiplier)
 	while elixir_timer >= elixir_interval:
 		elixir_timer -= elixir_interval
 		if elixir < MAX_ELIXIR:
@@ -174,8 +178,14 @@ func _build_arena() -> void:
 	_add_box("RiverShimmer", Vector3(ARENA_WIDTH, 0.012, 0.12), Vector3(0, 0.061, 0), Color(0.38, 0.75, 0.92, 0.65), true)
 
 	for lane_x in [-3.2, 3.2]:
+		_add_box("BlueApproachPath", Vector3(2.15, 0.035, 5.2), Vector3(lane_x, -0.075, 3.45), Color(0.48, 0.40, 0.29))
+		_add_box("RedApproachPath", Vector3(2.15, 0.035, 5.2), Vector3(lane_x, -0.075, -3.45), Color(0.48, 0.40, 0.29))
 		_add_box("Bridge", Vector3(2.15, 0.22, 2.45), Vector3(lane_x, 0.12, 0), Color(0.48, 0.31, 0.18))
-		_add_box("BridgeStripe", Vector3(0.10, 0.025, 2.2), Vector3(lane_x, 0.245, 0), Color(0.68, 0.49, 0.29))
+		_add_box("BridgeStripe", Vector3(0.10, 0.025, 2.2), Vector3(lane_x, 0.245, 0), Color(0.78, 0.61, 0.38))
+		for rail_side in [-1.0, 1.0]:
+			_add_box("BridgeRail", Vector3(0.12, 0.38, 2.35), Vector3(lane_x + rail_side * 1.05, 0.32, 0), Color(0.35, 0.24, 0.16))
+	_add_box("NorthRiverBank", Vector3(12.0, 0.08, 0.18), Vector3(0, 0.02, -0.96), Color(0.48, 0.39, 0.25))
+	_add_box("SouthRiverBank", Vector3(12.0, 0.08, 0.18), Vector3(0, 0.02, 0.96), Color(0.48, 0.39, 0.25))
 
 	_add_box("LeftArenaBorder", Vector3(0.16, 0.32, 24.0), Vector3(-5.98, -0.02, 0), Color(0.34, 0.25, 0.16))
 	_add_box("RightArenaBorder", Vector3(0.16, 0.32, 24.0), Vector3(5.98, -0.02, 0), Color(0.34, 0.25, 0.16))
@@ -235,7 +245,9 @@ func _build_camera() -> void:
 func _build_lighting() -> void:
 	var light := DirectionalLight3D.new()
 	light.rotation_degrees = Vector3(-55, -25, 0)
-	light.light_energy = 1.25
+	light.light_energy = 1.35
+	light.shadow_enabled = true
+	light.shadow_bias = 0.06
 	add_child(light)
 
 	var environment := WorldEnvironment.new()
@@ -245,6 +257,7 @@ func _build_lighting() -> void:
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color(0.78, 0.82, 0.90)
 	env.ambient_light_energy = 1.0
+	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	environment.environment = env
 	add_child(environment)
 
@@ -283,6 +296,16 @@ func _build_ui() -> void:
 	summon_button.pressed.connect(_on_summon_pressed)
 	row.add_child(summon_button)
 
+	crown_label = Label.new()
+	crown_label.anchor_left = 0.04
+	crown_label.anchor_right = 0.96
+	crown_label.anchor_top = 0.015
+	crown_label.anchor_bottom = 0.075
+	crown_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	crown_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	crown_label.add_theme_font_size_override("font_size", 23)
+	layer.add_child(crown_label)
+
 	message_label = Label.new()
 	message_label.anchor_left = 0.04
 	message_label.anchor_right = 0.96
@@ -310,34 +333,89 @@ func _summon_at(spawn_position: Vector3) -> void:
 	_update_ui()
 
 func _spawn_unit(is_player: bool, spawn_position: Vector3) -> void:
-	var unit := MeshInstance3D.new()
+	var unit := Node3D.new()
 	unit.name = "BlueKnight" if is_player else "RedRaider"
-	var mesh := CapsuleMesh.new()
-	mesh.radius = 0.42
-	mesh.height = 1.35
-	unit.mesh = mesh
-	var material := StandardMaterial3D.new()
-	material.albedo_color = Color(0.20, 0.55, 1.0) if is_player else Color(0.95, 0.25, 0.20)
-	material.roughness = 0.82
-	unit.material_override = material
 	unit.position = spawn_position
 	add_child(unit)
 
+	var team_color := Color(0.20, 0.55, 1.0) if is_player else Color(0.88, 0.22, 0.18)
+	var armor_color := Color(0.58, 0.72, 0.86) if is_player else Color(0.55, 0.25, 0.20)
+	var gold_color := Color(0.95, 0.72, 0.25)
+	var dark_color := Color(0.12, 0.15, 0.20)
+
+	var torso := CapsuleMesh.new()
+	torso.radius = 0.31
+	torso.height = 0.92
+	_add_unit_part(unit, "Armor", torso, armor_color, Vector3(0, 0.88, 0))
+	var head := SphereMesh.new()
+	head.radius = 0.22
+	head.height = 0.42
+	_add_unit_part(unit, "Head", head, Color(0.82, 0.65, 0.48), Vector3(0, 1.48, 0))
+	var helmet := SphereMesh.new()
+	helmet.radius = 0.245
+	helmet.height = 0.28
+	_add_unit_part(unit, "Helmet", helmet, team_color, Vector3(0, 1.60, 0))
+	var plume := BoxMesh.new()
+	plume.size = Vector3(0.10, 0.28, 0.10)
+	_add_unit_part(unit, "HelmetPlume", plume, gold_color, Vector3(0, 1.82, 0))
+	var shoulder := SphereMesh.new()
+	shoulder.radius = 0.19
+	shoulder.height = 0.30
+	_add_unit_part(unit, "LeftShoulder", shoulder, team_color, Vector3(-0.34, 1.12, 0))
+	_add_unit_part(unit, "RightShoulder", shoulder, team_color, Vector3(0.34, 1.12, 0))
+
+	var shield := BoxMesh.new()
+	shield.size = Vector3(0.42, 0.52, 0.14)
+	_add_unit_part(unit, "Shield", shield, team_color.darkened(0.12), Vector3(-0.43, 0.91, 0.18), Vector3(0, 0, -0.08))
+	var shield_mark := BoxMesh.new()
+	shield_mark.size = Vector3(0.20, 0.30, 0.025)
+	_add_unit_part(unit, "ShieldMark", shield_mark, gold_color, Vector3(-0.43, 0.91, 0.265))
+
+	var sword := BoxMesh.new()
+	sword.size = Vector3(0.10, 0.62, 0.055)
+	_add_unit_part(unit, "SwordBlade", sword, Color(0.78, 0.86, 0.92), Vector3(0.43, 1.12, 0.04), Vector3(0, 0, -0.22))
+	var hilt := BoxMesh.new()
+	hilt.size = Vector3(0.28, 0.07, 0.09)
+	_add_unit_part(unit, "SwordHilt", hilt, gold_color, Vector3(0.43, 0.83, 0.04))
+
+	var bar_back := BoxMesh.new()
+	bar_back.size = Vector3(0.92, 0.10, 0.05)
+	_add_unit_part(unit, "HealthBarBack", bar_back, dark_color, Vector3(0, 2.08, 0))
+	var bar_mesh := BoxMesh.new()
+	bar_mesh.size = Vector3(0.84, 0.065, 0.06)
+	var health_fill := _add_unit_part(unit, "HealthBarFill", bar_mesh, Color(0.18, 0.92, 0.30), Vector3(0, 2.08, 0.04))
+
 	var unit_data: Dictionary = {
+		"id": next_unit_id,
 		"node": unit,
 		"hp": 160.0,
 		"max_hp": 160.0,
+		"health_fill": health_fill,
 		"team": "blue" if is_player else "red",
-		"cooldown": 0.25,
+		"cooldown": UNIT_FIRST_HIT,
 		"damage": UNIT_DAMAGE,
 		"speed": UNIT_SPEED,
 		"dead": false,
 		"age": 0.0
 	}
+	next_unit_id += 1
 	if is_player:
 		player_units.append(unit_data)
 	else:
 		enemy_units.append(unit_data)
+
+func _add_unit_part(parent: Node3D, part_name: String, mesh: Mesh, color: Color, local_position: Vector3, local_rotation: Vector3 = Vector3.ZERO) -> MeshInstance3D:
+	var part := MeshInstance3D.new()
+	part.name = part_name
+	part.mesh = mesh
+	var material := StandardMaterial3D.new()
+	material.albedo_color = color
+	material.roughness = 0.68
+	part.material_override = material
+	part.position = local_position
+	part.rotation = local_rotation
+	parent.add_child(part)
+	return part
 
 func _bot_think() -> void:
 	if bot_elixir < KNIGHT_COST:
@@ -394,7 +472,7 @@ func _update_team_units(own_units: Array[Dictionary], opposing_units: Array[Dict
 				if target_is_unit:
 					var melee_target: Node3D = opposing_units[target_index]["node"]
 					_spawn_hit_effect(melee_target.global_position + Vector3(0, 0.8, 0), Color(1.0, 0.72, 0.32))
-					_damage_unit(opposing_units, target_index, float(data["damage"]))
+					_apply_damage_to_unit(melee_target, float(data["damage"]))
 				else:
 					var tower_target_index := _nearest_living_tower(not is_player, node.position)
 					if tower_target_index >= 0:
@@ -432,6 +510,8 @@ func _nearest_living_tower(is_player_tower: bool, from_position: Vector3) -> int
 		var data: Dictionary = towers[i]
 		if bool(data.get("dead", false)) or bool(data["is_player"]) != is_player_tower:
 			continue
+		if bool(data.get("is_king", false)) and not bool(data.get("active", false)):
+			continue
 		var node: Node3D = data["node"]
 		if not is_instance_valid(node):
 			continue
@@ -447,15 +527,33 @@ func _damage_unit(unit_list: Array[Dictionary], index: int, damage: float) -> vo
 	var data: Dictionary = unit_list[index]
 	if bool(data.get("dead", false)):
 		return
-	data["hp"] = float(data["hp"]) - damage
+	data["hp"] = maxf(float(data["hp"]) - maxf(damage, 0.0), 0.0)
+	var ratio := clampf(float(data["hp"]) / maxf(float(data["max_hp"]), 1.0), 0.0, 1.0)
+	var health_fill: MeshInstance3D = data.get("health_fill")
+	if is_instance_valid(health_fill):
+		health_fill.scale.x = maxf(ratio, 0.001)
+		health_fill.position.x = -0.42 * (1.0 - ratio)
 	if float(data["hp"]) <= 0.0:
 		data["dead"] = true
 		var node: Node3D = data["node"]
 		if is_instance_valid(node):
+			node.set_meta("is_dead", true)
 			var death_tween := create_tween()
 			death_tween.tween_property(node, "scale", Vector3(0.05, 0.05, 0.05), 0.22)
 			death_tween.tween_callback(node.queue_free)
 	unit_list[index] = data
+
+func _apply_damage_to_unit(target: Node3D, damage: float) -> void:
+	if not is_instance_valid(target) or target.get_meta("is_dead", false):
+		return
+	for i in range(player_units.size()):
+		if player_units[i]["node"] == target:
+			_damage_unit(player_units, i, damage)
+			return
+	for i in range(enemy_units.size()):
+		if enemy_units[i]["node"] == target:
+			_damage_unit(enemy_units, i, damage)
+			return
 
 func _update_towers(delta: float) -> void:
 	for i in range(towers.size()):
@@ -508,6 +606,7 @@ func _damage_tower(index: int, damage: float) -> void:
 			else:
 				crowns_player += 1
 			_activate_king_tower(bool(data["is_player"]))
+			_update_ui()
 	towers[index] = data
 
 func _cleanup_dead_units() -> void:
@@ -614,6 +713,8 @@ func _update_ui() -> void:
 	if is_instance_valid(elixir_label):
 		var multiplier_text := " ×3" if elixir_multiplier == 3 else (" ×2" if elixir_multiplier == 2 else "")
 		elixir_label.text = "ЭЛИКСИР%s: %d / %d" % [multiplier_text, int(floor(elixir)), MAX_ELIXIR]
+	if is_instance_valid(crown_label):
+		crown_label.text = "КОРОНЫ   %d : %d" % [crowns_player, crowns_enemy]
 
 func _movement_waypoint(from_position: Vector3, target_position: Vector3) -> Vector3:
 	var from_side := signf(from_position.z)
@@ -664,14 +765,7 @@ func _update_projectiles(delta: float) -> void:
 	projectiles = remaining
 
 func _apply_projectile_damage(target: Node3D, damage: float) -> void:
-	for i in range(player_units.size()):
-		if player_units[i]["node"] == target:
-			_damage_unit(player_units, i, damage)
-			return
-	for i in range(enemy_units.size()):
-		if enemy_units[i]["node"] == target:
-			_damage_unit(enemy_units, i, damage)
-			return
+	_apply_damage_to_unit(target, damage)
 
 func _spawn_hit_effect(at_position: Vector3, color: Color) -> void:
 	var flash := MeshInstance3D.new()
@@ -715,7 +809,7 @@ func _update_elixir_phase() -> void:
 	var next_multiplier := 1
 	if in_overtime:
 		next_multiplier = 3 if overtime_left <= 60.0 else 2
-	elif match_time_left <= 60.0:
+	elif match_time_left <= 120.0:
 		next_multiplier = 2
 	if next_multiplier != elixir_multiplier:
 		elixir_multiplier = next_multiplier
