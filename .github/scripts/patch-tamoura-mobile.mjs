@@ -132,5 +132,228 @@ mainSource = mainSource.replace(
   menuRender,
   "    // Preserve ambient river animation while skipping combat-only scene work.\n    scene.renderIdle(dt);\n    requestAnimationFrame(frame);\n    return;",
 );
+
+// Optional profiling is read-only and disabled unless ?perf=1 is present.
+const simFile = "upstream/src/game/sim.ts";
+let simSource = fs.readFileSync(simFile, "utf8");
+function replaceSimOnce(before, after, label) {
+  const count = simSource.split(before).length - 1;
+  if (count !== 1) {
+    throw new Error(`Expected exactly one simulation match for "${label}", found ${count}. Upstream changed; refusing a partial patch.`);
+  }
+  simSource = simSource.replace(before, after);
+}
+replaceSimOnce(
+  "export const SANDBOX_ELIXIR_RATE = 1000;",
+  `export const SANDBOX_ELIXIR_RATE = 1000;
+
+// Profiling never feeds back into simulation decisions or state.
+let simulationProfilingEnabled = false;
+const simulationDiagnostics = {
+  tickMs: 0, targetMs: 0, projectileMs: 0, collisionMs: 0,
+  collisionPairs: 0, entities: 0, projectiles: 0,
+};
+export function setSimulationProfiling(enabled: boolean): void {
+  simulationProfilingEnabled = enabled;
+}
+export function getSimulationDiagnostics() {
+  return { ...simulationDiagnostics };
+}`,
+  "simulation profiling API",
+);
+replaceSimOnce(
+  "  const target = retarget(state, e);",
+  `  const targetStarted = simulationProfilingEnabled ? performance.now() : 0;
+  const target = retarget(state, e);
+  if (simulationProfilingEnabled) {
+    simulationDiagnostics.targetMs += performance.now() - targetStarted;
+  }`,
+  "target acquisition timing",
+);
+replaceSimOnce(
+  "        const a = solids[i];",
+  `        if (simulationProfilingEnabled) simulationDiagnostics.collisionPairs++;
+        const a = solids[i];`,
+  "collision pair counter",
+);
+replaceSimOnce(
+  "export function tick(state: BattleState, dt: number): void {\n  if (state.result) return;\n  state.time += dt;",
+  `export function tick(state: BattleState, dt: number): void {
+  if (state.result) return;
+  const profiling = simulationProfilingEnabled;
+  const tickStarted = profiling ? performance.now() : 0;
+  if (profiling) {
+    simulationDiagnostics.targetMs = 0;
+    simulationDiagnostics.projectileMs = 0;
+    simulationDiagnostics.collisionMs = 0;
+    simulationDiagnostics.collisionPairs = 0;
+  }
+  state.time += dt;`,
+  "simulation tick timing start",
+);
+replaceSimOnce(
+  "  tickProjectiles(state, dt);\n  resolveCollisions(state);",
+  `  const projectileStarted = profiling ? performance.now() : 0;
+  tickProjectiles(state, dt);
+  if (profiling) simulationDiagnostics.projectileMs = performance.now() - projectileStarted;
+  const collisionStarted = profiling ? performance.now() : 0;
+  resolveCollisions(state);
+  if (profiling) simulationDiagnostics.collisionMs = performance.now() - collisionStarted;`,
+  "projectile and collision timing",
+);
+replaceSimOnce(
+  "  processDeaths(state);\n  checkClock(state);\n}",
+  `  processDeaths(state);
+  checkClock(state);
+  if (profiling) {
+    simulationDiagnostics.tickMs = performance.now() - tickStarted;
+    simulationDiagnostics.entities = state.entities.length;
+    simulationDiagnostics.projectiles = state.projectiles.length;
+  }
+}`,
+  "simulation tick timing end",
+);
+fs.writeFileSync(simFile, simSource);
+
+// Add renderer counters without exposing Three.js internals to the UI.
+const sceneFile = "upstream/src/render3d/scene3d.ts";
+let sceneSource = fs.readFileSync(sceneFile, "utf8");
+const sceneAnchor = "  /** Remove every entity mesh (used on battle restart). */";
+const sceneCount = sceneSource.split(sceneAnchor).length - 1;
+if (sceneCount !== 1) {
+  throw new Error(`Expected exactly one renderer diagnostics insertion point, found ${sceneCount}.`);
+}
+sceneSource = sceneSource.replace(
+  sceneAnchor,
+  `  /** Read-only counters for the opt-in on-device performance overlay. */
+  getDiagnostics() {
+    return {
+      drawCalls: this.renderer.info.render.calls,
+      triangles: this.renderer.info.render.triangles,
+      geometries: this.renderer.info.memory.geometries,
+      textures: this.renderer.info.memory.textures,
+      entities: this.views.size,
+      projectiles: this.projViews.size,
+      effects: this.effects.length,
+      dying: this.dying.length,
+      particles: this.sparkMesh.count,
+    };
+  }
+
+${sceneAnchor}`,
+);
+fs.writeFileSync(sceneFile, sceneSource);
+
+// The overlay is opt-in via ?perf=1 and is absent from normal play.
+const mainFile = "upstream/src/main.ts";
+let mainSource = fs.readFileSync(mainFile, "utf8");
+function replaceMainOnce(before, after, label) {
+  const count = mainSource.split(before).length - 1;
+  if (count !== 1) {
+    throw new Error(`Expected exactly one main-loop match for "${label}", found ${count}. Upstream changed; refusing a partial patch.`);
+  }
+  mainSource = mainSource.replace(before, after);
+}
+replaceMainOnce(
+  'import { SANDBOX_ELIXIR_RATE, isDoubleElixir, tick } from "./game/sim";',
+  'import { SANDBOX_ELIXIR_RATE, isDoubleElixir, tick, setSimulationProfiling, getSimulationDiagnostics } from "./game/sim";',
+  "simulation profiling imports",
+);
+replaceMainOnce(
+  "const audio = new SoundEngine();",
+  `const audio = new SoundEngine();
+
+const perfEnabled = new URLSearchParams(location.search).get("perf") === "1";
+setSimulationProfiling(perfEnabled);
+let perfPanel: HTMLPreElement | null = null;
+let perfFps = 60;
+let perfLastPaint = 0;
+let perfSimMs = 0;
+let perfBotMs = 0;
+let perfSyncMs = 0;
+let perfRenderMs = 0;
+let perfHudMs = 0;
+let perfTicks = 0;
+if (perfEnabled) {
+  perfPanel = document.createElement("pre");
+  perfPanel.style.cssText =
+    "position:fixed;left:6px;top:6px;z-index:2147483647;margin:0;padding:7px 9px;" +
+    "max-width:calc(100vw - 12px);overflow:hidden;border-radius:6px;" +
+    "background:rgba(0,0,0,.78);color:#9fffb0;font:11px/1.35 monospace;" +
+    "pointer-events:none;white-space:pre-wrap;text-shadow:none;";
+  perfPanel.textContent = "CROWNFALL PERF\\nCollecting battle metrics…";
+  document.body.appendChild(perfPanel);
+}`,
+  "opt-in performance overlay",
+);
+replaceMainOnce(
+  "function frame(now: number): void {\n  const dt = Math.min(0.25, (now - last) / 1000);",
+  `function frame(now: number): void {
+  const perfFrameStarted = perfEnabled ? performance.now() : 0;
+  perfSimMs = 0;
+  perfBotMs = 0;
+  perfSyncMs = 0;
+  perfRenderMs = 0;
+  perfHudMs = 0;
+  perfTicks = 0;
+  const dt = Math.min(0.25, (now - last) / 1000);`,
+  "frame profiling start",
+);
+const tickCall = "        tick(battle, SIM_DT);";
+const tickCount = mainSource.split(tickCall).length - 1;
+if (tickCount !== 2) {
+  throw new Error(`Expected exactly two simulation tick calls, found ${tickCount}.`);
+}
+mainSource = mainSource.split(tickCall).join(`        const simStarted = perfEnabled ? performance.now() : 0;
+        tick(battle, SIM_DT);
+        if (perfEnabled) {
+          perfSimMs += performance.now() - simStarted;
+          perfTicks++;
+        }`);
+replaceMainOnce(
+  "          tickBot(battle, bot, SIM_DT);",
+  `          const botStarted = perfEnabled ? performance.now() : 0;
+          tickBot(battle, bot, SIM_DT);
+          if (perfEnabled) perfBotMs += performance.now() - botStarted;`,
+  "bot timing",
+);
+replaceMainOnce(
+  "  scene.sync(battle, presentDt);\n  scene.render(presentDt);\n  hud.update(battle, localSide());\n  requestAnimationFrame(frame);",
+  `  const syncStarted = perfEnabled ? performance.now() : 0;
+  scene.sync(battle, presentDt);
+  if (perfEnabled) perfSyncMs = performance.now() - syncStarted;
+  const renderStarted = perfEnabled ? performance.now() : 0;
+  scene.render(presentDt);
+  if (perfEnabled) perfRenderMs = performance.now() - renderStarted;
+  const hudStarted = perfEnabled ? performance.now() : 0;
+  hud.update(battle, localSide());
+  if (perfEnabled) {
+    perfHudMs = performance.now() - hudStarted;
+    if (perfPanel && now - perfLastPaint >= 250) {
+      const elapsedFrameMs = Math.max(0.01, performance.now() - perfFrameStarted);
+      perfFps = perfFps * 0.75 + (1000 / elapsedFrameMs) * 0.25;
+      const sim = getSimulationDiagnostics();
+      const gfx = scene.getDiagnostics();
+      perfPanel.textContent = [
+        "CROWNFALL PERF  (?perf=1)",
+        `FPS: ${perfFps.toFixed(1)}  frame: ${elapsedFrameMs.toFixed(1)} ms`,
+        `sim/frame: ${perfSimMs.toFixed(2)} ms  ticks: ${perfTicks}`,
+        `bot: ${perfBotMs.toFixed(2)}  sync: ${perfSyncMs.toFixed(2)} ms`,
+        `render: ${perfRenderMs.toFixed(2)}  HUD: ${perfHudMs.toFixed(2)} ms`,
+        `target: ${sim.targetMs.toFixed(2)}  collision: ${sim.collisionMs.toFixed(2)} ms/tick`,
+        `pairs/tick: ${sim.collisionPairs}  units: ${battle.entities.length}  shots: ${battle.projectiles.length}`,
+        `draw calls: ${gfx.drawCalls}  tris: ${gfx.triangles}`,
+        `effects: ${gfx.effects}  dying: ${gfx.dying}  particles: ${gfx.particles}`,
+        `GPU resources: geo ${gfx.geometries} / tex ${gfx.textures}`,
+      ].join("\\n");
+      perfLastPaint = now;
+    }
+  }
+  requestAnimationFrame(frame);`,
+  "render and HUD profiling",
+);
 fs.writeFileSync(mainFile, mainSource);
-console.log("Applied CROWNFALL mobile performance tier to scene3d.ts and main.ts");
+console.log("Applied opt-in battle diagnostics to sim.ts, scene3d.ts and main.ts");
+
+fs.writeFileSync(mainFile, mainSource);
+console.log("Applied CROWNFALL mobile performance tier and opt-in battle diagnostics");
