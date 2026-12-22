@@ -503,6 +503,10 @@ func _damage_tower(index: int, damage: float) -> void:
 			game_over = true
 			message_label.text = "ПОБЕДА!" if not bool(data["is_player"]) else "ПОРАЖЕНИЕ"
 		else:
+			if bool(data["is_player"]):
+				crowns_enemy += 1
+			else:
+				crowns_player += 1
 			_activate_king_tower(bool(data["is_player"]))
 	towers[index] = data
 
@@ -722,13 +726,7 @@ func _update_elixir_phase() -> void:
 		_update_ui()
 
 func _crown_count(player_side: bool) -> int:
-	var count := 0
-	for tower_data in towers:
-		if bool(tower_data["is_player"]) == player_side:
-			continue
-		if not bool(tower_data["is_king"]) and bool(tower_data.get("dead", false)):
-			count += 1
-	return count
+	return crowns_player if player_side else crowns_enemy
 
 func _finish_match(player_won: bool, reason: String) -> void:
 	game_over = true
