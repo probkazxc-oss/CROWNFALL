@@ -106,7 +106,7 @@ jobs:
           }
           EOF
           npx cap add android
-          node .github/scripts/install-android-lan-relay.mjs
+          node ../.github/scripts/install-android-lan-relay.mjs
           npx cap sync android
 
       - name: Build debug APK
