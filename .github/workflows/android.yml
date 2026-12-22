@@ -20,7 +20,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          set -euo pipefail
+          set -eu
           curl --fail --location --retry 3 --retry-delay 2 \
             -H "Authorization: Bearer ${GH_TOKEN}" \
             -H "Accept: application/vnd.github+json" \
@@ -35,13 +35,13 @@ jobs:
 
       - name: Verify Godot project
         run: |
-          set -euo pipefail
+          set -eu
           godot --version
           godot --headless --path . --editor --quit
 
       - name: Create temporary debug signing key
         run: |
-          set -euo pipefail
+          set -eu
           keytool -genkeypair -v \
             -keystore debug.keystore \
             -storepass android \
@@ -52,7 +52,7 @@ jobs:
 
       - name: Export Android APK
         run: |
-          set -euo pipefail
+          set -eu
           mkdir -p build
           godot --headless --path . --export-debug "Android" build/CROWNFALL-debug.apk
           test -s build/CROWNFALL-debug.apk
