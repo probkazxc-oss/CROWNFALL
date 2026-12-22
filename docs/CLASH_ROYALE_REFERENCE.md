@@ -2,7 +2,7 @@
 
 > Research notes, not a specification to copy blindly. This document records publicly documented mechanics that can inform CROWNFALL's own implementation. Gameplay values must be rechecked before each balance pass because Clash Royale changes over time.
 
-**Last checked:** 2026-12-22  
+**Last checked:** 2026-12-22 (expanded with December 2026 official card-system documentation)  
 **Scope:** Standard 1v1 battle rules and general troop/card combat concepts. Event modes may use different rules.
 
 ## 1. Verified standard match rules
@@ -125,3 +125,38 @@ Current secondary reference data (CrownStats, checked 2026-12-22) lists the stan
 | 2026-12-22 | Card cycle | Supercell states that four other cards must be played before a used card cycles back. |
 | 2026-12-22 | Attack timing terminology | RoyaleAPI distinguishes hit time from first-hit/load behavior. |
 | 2026-12-22 | Knight reference data | Secondary current stats checked: 3 elixir, 1.2 s hit time, 0.5 s first hit, ground targets, medium movement, medium melee range. |
+
+
+## 10. Current card-system structure (checked December 2026)
+
+The current standard battle deck still contains **8 regular card slots**, with **4 cards in hand**. After a card is played, four other cards must be played before it returns. This is the core cycle rule, not an eight-card hand.
+
+Modern Clash Royale also has three special deck slots:
+- **Evolution Slot**: activates an unlocked Evolution for a card placed there.
+- **Hero Slot**: activates a Hero or Champion form.
+- **Wild Slot**: can activate an Evolution, Hero, or Champion form.
+- Tower Troops are selected separately and do not consume one of the eight regular card slots.
+
+Evolution cards require a card-specific number of cycles before the evolved form becomes available. Heroes have abilities that are activated during battle and cost Elixir. These are distinct mechanics and should not be approximated as ordinary troop cards.
+
+Sources:
+- [Supercell Support: Cards & Decks](https://support.clashroyale.com/hc/en-us/articles/49484924205595-Cards-Decks)
+- [Supercell Support: Card Evolution](https://support.clashroyale.com/hc/en-us/articles/49484923993883-Card-Evolution)
+- [Supercell Support: Heroes](https://support.clashroyale.com/hc/en-us/articles/49484957323163-Heroes)
+- [Supercell Support: Tower Troops](https://support.supercell.com/clash-royale/en/articles/tower-troops-4.html)
+- [Supercell: March 2026 deck-slot rework](https://supercell.com/en/games/clashroyale/blog/news/mid-march-update/)
+
+## 11. CROWNFALL implementation scope
+
+The first target is the **standard offline 1v1 battle**, not a recreation of Supercell's online service ecosystem. The battle foundation should cover:
+- 8-card deck, 4-card hand, four-card cycle, Elixir costs and regeneration.
+- Troop, spell, and building card behavior with card-specific deployment rules.
+- Crown/King Tower combat, activation, damage, targeting, and match resolution.
+- Tower Troop behavior as a separate tower configuration.
+- Evolution and Hero/Champion slots as later battle extensions, with their own cycle/ability rules.
+- AI that evaluates Elixir, lane pressure, threats, and available counters instead of spawning a unit on a fixed timer.
+- Battle UI, placement preview, feedback, sound, and Android performance.
+
+Collection progression, rewards, cosmetics, clans, seasons, matchmaking, and online PvP are separate product systems. They are not prerequisites for a reliable offline battle and should not be mixed into the battle simulation prematurely.
+
+Implementation rule: keep CROWNFALL's names, art, models, sounds, and code original. Match documented gameplay behavior where it is clear; record uncertain or hidden values as CROWNFALL design decisions rather than pretending they are verified.
