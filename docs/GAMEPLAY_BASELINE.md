@@ -8,7 +8,7 @@
 - Destroying the enemy King Tower ends the match immediately.
 - If regulation ends first, Crown Tower destructions determine the score.
 - If Crown scores are tied, enter up to 2 minutes of overtime.
-- At overtime expiry, compare Crown score, then the lowest remaining Crown Tower health ratio; exact tie is a draw.
+- During overtime, the first Crown Tower destroyed wins immediately. If the full overtime expires without a tower falling, compare each side's lowest remaining single-tower HP (including the King Tower); lower HP loses, exact tie is a draw.
 - Current prototype uses 3 minutes of regulation and 2 minutes of overtime.
 
 ## Elixir
