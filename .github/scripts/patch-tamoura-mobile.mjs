@@ -385,4 +385,44 @@ fs.writeFileSync(diagnosticsMainFile, diagnosticsMainSource);
 console.log("Applied opt-in battle diagnostics to sim.ts, scene3d.ts and main.ts");
 
 fs.writeFileSync(diagnosticsMainFile, diagnosticsMainSource);
+// A deterministic crowded-battle regression scenario exercises the optimized paths.
+const stressTestFile = "upstream/src/game/sim.stress.test.ts";
+if (fs.existsSync(stressTestFile)) {
+  throw new Error("Dense battle stress test already exists upstream; review it before replacing.");
+}
+const stressTestSource = [
+  'import { describe, expect, it } from "vitest";',
+  'import { createBattle, spawnUnits, type BattleState } from "./battle";',
+  'import { tick } from "./sim";',
+  '',
+  'const TICK = 1 / 30;',
+  '',
+  'function crowdedBattle(): BattleState {',
+  '  const state = createBattle();',
+  '  for (let lane = 0; lane < 4; lane++) {',
+  '    spawnUnits(state, "player", "skeleton-army", 3 + lane * 4, 24);',
+  '    spawnUnits(state, "enemy", "skeleton-army", 3 + lane * 4, 10);',
+  '  }',
+  '  return state;',
+  '}',
+  '',
+  'describe("dense battle regression", () => {',
+  '  it("keeps a large swarm deterministic and finite", () => {',
+  '    const initial = crowdedBattle();',
+  '    const left = structuredClone(initial) as BattleState;',
+  '    const right = structuredClone(initial) as BattleState;',
+  '    for (let step = 0; step < 90; step++) {',
+  '      tick(left, TICK);',
+  '      tick(right, TICK);',
+  '    }',
+  '    expect(left).toEqual(right);',
+  '    expect(left.entities.every((entity) =>',
+  '      Number.isFinite(entity.x) && Number.isFinite(entity.y) && Number.isFinite(entity.hp),',
+  '    )).toBe(true);',
+  '  });',
+  '});',
+].join("\\n");
+fs.writeFileSync(stressTestFile, stressTestSource + "\\n");
+console.log("Added deterministic dense-battle regression test (120 deployed swarm units).");
+
 console.log("Applied CROWNFALL mobile performance tier and opt-in battle diagnostics");
