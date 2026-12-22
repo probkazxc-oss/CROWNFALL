@@ -213,6 +213,33 @@ replaceSimOnce(
 }`,
   "simulation tick timing end",
 );
+// Safe hot-path reductions: preserve candidate order and all gameplay predicates.
+replaceSimOnce(
+  "function acquireTarget(state: BattleState, e: Entity): Entity | null {\n  const enemies = livingEnemiesOf(state, e);\n  if (isBuilding(e)) {\n    // Towers/buildings only shoot troops, and only within range.\n    const inRange = enemies.filter(\n      (o) => o.kind === \"troop\" && canHit(e, o) && gap(e, o) <= e.attackRange,\n    );\n    return nearest(e, inRange);\n  }\n  if (e.targetsBuildingsOnly) {\n    return nearest(e, enemies.filter(isBuilding));\n  }\n  // Head for the genuinely nearest enemy: any troop within sight plus\n  // every building/tower (which troops always march toward).\n  const candidates = enemies.filter(\n    (o) =>\n      canHit(e, o) &&\n      (isBuilding(o) || (o.kind === \"troop\" && gap(e, o) <= e.sightRange)),\n  );\n  return nearest(e, candidates);\n}",
+  "function acquireTarget(state: BattleState, e: Entity): Entity | null {\n  // One ordered pass replaces temporary arrays and preserves first-match ties.\n  let best: Entity | null = null;\n  let bestDist = Infinity;\n  for (const candidate of state.entities) {\n    if (candidate.side === e.side || candidate.hp <= 0) continue;\n    if (isBuilding(e)) {\n      if (candidate.kind !== \"troop\" || !canHit(e, candidate) || gap(e, candidate) > e.attackRange) continue;\n    } else if (e.targetsBuildingsOnly) {\n      if (!isBuilding(candidate)) continue;\n    } else if (\n      !canHit(e, candidate) ||\n      !(isBuilding(candidate) || (candidate.kind === \"troop\" && gap(e, candidate) <= e.sightRange))\n    ) {\n      continue;\n    }\n    const candidateDist = distance(e, candidate);\n    if (candidateDist < bestDist) {\n      bestDist = candidateDist;\n      best = candidate;\n    }\n  }\n  return best;\n}",
+  "single-pass target acquisition",
+);
+replaceSimOnce(
+  "        let dx = b.x - a.x;\n        let dy = b.y - a.y;\n        let d = Math.hypot(dx, dy);",
+  "        let dx = b.x - a.x;\n        let dy = b.y - a.y;\n        // Exact broad-phase rejection before the more expensive square root.\n        if (Math.abs(dx) >= minDist || Math.abs(dy) >= minDist) continue;\n        let d = Math.hypot(dx, dy);",
+  "collision axis broad-phase",
+);
+replaceSimOnce(
+  "function tickProjectiles(state: BattleState, dt: number): void {",
+  "function tickProjectiles(state: BattleState, dt: number, entityById: ReadonlyMap<number, Entity>): void {",
+  "projectile lookup map parameter",
+);
+replaceSimOnce(
+  "    const target = state.entities.find((o) => o.id === p.targetId);",
+  "    const target = entityById.get(p.targetId);",
+  "projectile target map lookup",
+);
+replaceSimOnce(
+  "  for (const e of [...state.entities]) {\n    if (e.hp > 0) actEntity(state, e, dt);\n  }\n  tickProjectiles(state, dt);",
+  "  // Preserve the initial entity snapshot without cloning the full array.\n  const entityCountAtTickStart = state.entities.length;\n  for (let i = 0; i < entityCountAtTickStart; i++) {\n    const e = state.entities[i];\n    if (e.hp > 0) actEntity(state, e, dt);\n  }\n  const entityById = new Map<number, Entity>();\n  for (const entity of state.entities) entityById.set(entity.id, entity);\n  tickProjectiles(state, dt, entityById);",
+  "tick snapshot and projectile map",
+);
+
 fs.writeFileSync(simFile, simSource);
 
 // Add renderer counters without exposing Three.js internals to the UI.
@@ -287,7 +314,7 @@ if (perfEnabled) {
   "opt-in performance overlay",
 );
 replaceMainOnce(
-  "function frame(now: number): void {\n  const dt = Math.min(0.25, (now - last) / 1000);",
+  "function frame(now: number): void {\n  const frameIntervalMs = Math.max(0.01, now - last);\n  const dt = Math.min(0.25, frameIntervalMs / 1000);",
   `function frame(now: number): void {
   const perfFrameStarted = perfEnabled ? performance.now() : 0;
   perfSimMs = 0;
@@ -296,7 +323,8 @@ replaceMainOnce(
   perfRenderMs = 0;
   perfHudMs = 0;
   perfTicks = 0;
-  const dt = Math.min(0.25, (now - last) / 1000);`,
+  const frameIntervalMs = Math.max(0.01, now - last);
+  const dt = Math.min(0.25, frameIntervalMs / 1000);`,
   "frame profiling start",
 );
 const tickCall = "        tick(battle, SIM_DT);";
@@ -330,13 +358,14 @@ replaceMainOnce(
   if (perfEnabled) {
     perfHudMs = performance.now() - hudStarted;
     if (perfPanel && now - perfLastPaint >= 250) {
-      const elapsedFrameMs = Math.max(0.01, performance.now() - perfFrameStarted);
-      perfFps = perfFps * 0.75 + (1000 / elapsedFrameMs) * 0.25;
+      const workMs = Math.max(0.01, performance.now() - perfFrameStarted);
+      perfFps = perfFps * 0.75 + (1000 / frameIntervalMs) * 0.25;
       const sim = getSimulationDiagnostics();
       const gfx = scene.getDiagnostics();
       perfPanel.textContent = [
-        "CROWNFALL PERF  (?perf=1)",
-        "FPS: " + perfFps.toFixed(1) + "  frame: " + elapsedFrameMs.toFixed(1) + " ms",
+        "CROWNFALL PERF  (temporary diagnostics)",
+        "FPS: " + perfFps.toFixed(1) + "  interval: " + frameIntervalMs.toFixed(1) + " ms",
+        "JS work: " + workMs.toFixed(2) + " ms",
         "sim/frame: " + perfSimMs.toFixed(2) + " ms  ticks: " + perfTicks,
         "bot: " + perfBotMs.toFixed(2) + "  sync: " + perfSyncMs.toFixed(2) + " ms",
         "render: " + perfRenderMs.toFixed(2) + "  HUD: " + perfHudMs.toFixed(2) + " ms",
