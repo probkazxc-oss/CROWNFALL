@@ -192,6 +192,11 @@ replaceSimOnce(
   "simulation tick timing start",
 );
 replaceSimOnce(
+  "  for (const e of [...state.entities]) {\n    if (e.hp > 0) actEntity(state, e, dt);\n  }\n  tickProjectiles(state, dt);",
+  "  // Preserve the initial entity snapshot without cloning the full array.\n  const entityCountAtTickStart = state.entities.length;\n  for (let i = 0; i < entityCountAtTickStart; i++) {\n    const e = state.entities[i];\n    if (e.hp > 0) actEntity(state, e, dt);\n  }\n  // Build the index only for a batch large enough to amortize its cost.\n  let entityById: Map<number, Entity> | undefined;\n  if (state.projectiles.length >= 4) {\n    entityById = new Map<number, Entity>();\n    for (const entity of state.entities) entityById.set(entity.id, entity);\n  }\n  tickProjectiles(state, dt, entityById);",
+  "tick snapshot and projectile map",
+);
+replaceSimOnce(
   "  tickProjectiles(state, dt);\n  resolveCollisions(state);",
   `  const projectileStarted = profiling ? performance.now() : 0;
   tickProjectiles(state, dt);
@@ -234,11 +239,7 @@ replaceSimOnce(
   "    const target = entityById ? entityById.get(p.targetId) : state.entities.find((o) => o.id === p.targetId);",
   "projectile target map lookup",
 );
-replaceSimOnce(
-  "  for (const e of [...state.entities]) {\n    if (e.hp > 0) actEntity(state, e, dt);\n  }\n  tickProjectiles(state, dt);",
-  "  // Preserve the initial entity snapshot without cloning the full array.\n  const entityCountAtTickStart = state.entities.length;\n  for (let i = 0; i < entityCountAtTickStart; i++) {\n    const e = state.entities[i];\n    if (e.hp > 0) actEntity(state, e, dt);\n  }\n  // Build the index only for a batch large enough to amortize its cost.\n  let entityById: Map<number, Entity> | undefined;\n  if (state.projectiles.length >= 4) {\n    entityById = new Map<number, Entity>();\n    for (const entity of state.entities) entityById.set(entity.id, entity);\n  }\n  tickProjectiles(state, dt, entityById);",
-  "tick snapshot and projectile map",
-);
+
 
 fs.writeFileSync(simFile, simSource);
 
