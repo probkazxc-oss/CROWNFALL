@@ -35,6 +35,8 @@ The private Android build applies a guarded patch from `.github/scripts/patch-ta
 
 These are code-level optimizations. Actual FPS, temperature and battery impact still need comparison on the user's phone during a quiet arena and a crowded battle.
 
+CRForge reference (Apache-2.0): https://github.com/voonhous/crforge/tree/30aa3d558bb6448ee00484218a42ed0860178905. Its documented per-tick spatial buckets, targeting queries, and JMH benchmark methodology informed the investigation. CROWNFALL does not copy CRForge source or proprietary Clash Royale data; the current first pass uses independent, semantics-preserving TypeScript changes. A full spatial grid is deferred until candidate ordering and mid-tick movement can be proven equivalent.
+
 Pipeline:
 1. Checkout upstream `main` and record the exact commit SHA in the run log/release notes.
 2. Install dependencies and run the upstream Vitest suite.
