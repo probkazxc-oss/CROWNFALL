@@ -177,6 +177,21 @@ replaceSimOnce(
   "collision pair counter",
 );
 replaceSimOnce(
+  "  tickProjectiles(state, dt);\n  resolveCollisions(state);",
+  `  const projectileStarted = profiling ? performance.now() : 0;
+  tickProjectiles(state, dt);
+  if (profiling) simulationDiagnostics.projectileMs = performance.now() - projectileStarted;
+  const collisionStarted = profiling ? performance.now() : 0;
+  resolveCollisions(state);
+  if (profiling) simulationDiagnostics.collisionMs = performance.now() - collisionStarted;`,
+  "projectile and collision timing",
+);
+replaceSimOnce(
+  "  for (const e of [...state.entities]) {\n    if (e.hp > 0) actEntity(state, e, dt);\n  }\n  tickProjectiles(state, dt);",
+  "  // Preserve the initial entity snapshot without cloning the full array.\n  const entityCountAtTickStart = state.entities.length;\n  for (let i = 0; i < entityCountAtTickStart; i++) {\n    const e = state.entities[i];\n    if (e.hp > 0) actEntity(state, e, dt);\n  }\n  // Build the index only for a batch large enough to amortize its cost.\n  let entityById: Map<number, Entity> | undefined;\n  if (state.projectiles.length >= 4) {\n    entityById = new Map<number, Entity>();\n    for (const entity of state.entities) entityById.set(entity.id, entity);\n  }\n  tickProjectiles(state, dt, entityById);",
+  "tick snapshot and projectile map",
+);
+replaceSimOnce(
   "export function tick(state: BattleState, dt: number): void {\n  if (state.result) return;\n  state.time += dt;",
   `export function tick(state: BattleState, dt: number): void {
   if (state.result) return;
@@ -191,21 +206,8 @@ replaceSimOnce(
   state.time += dt;`,
   "simulation tick timing start",
 );
-replaceSimOnce(
-  "  for (const e of [...state.entities]) {\n    if (e.hp > 0) actEntity(state, e, dt);\n  }\n  tickProjectiles(state, dt);",
-  "  // Preserve the initial entity snapshot without cloning the full array.\n  const entityCountAtTickStart = state.entities.length;\n  for (let i = 0; i < entityCountAtTickStart; i++) {\n    const e = state.entities[i];\n    if (e.hp > 0) actEntity(state, e, dt);\n  }\n  // Build the index only for a batch large enough to amortize its cost.\n  let entityById: Map<number, Entity> | undefined;\n  if (state.projectiles.length >= 4) {\n    entityById = new Map<number, Entity>();\n    for (const entity of state.entities) entityById.set(entity.id, entity);\n  }\n  tickProjectiles(state, dt, entityById);",
-  "tick snapshot and projectile map",
-);
-replaceSimOnce(
-  "  tickProjectiles(state, dt);\n  resolveCollisions(state);",
-  `  const projectileStarted = profiling ? performance.now() : 0;
-  tickProjectiles(state, dt);
-  if (profiling) simulationDiagnostics.projectileMs = performance.now() - projectileStarted;
-  const collisionStarted = profiling ? performance.now() : 0;
-  resolveCollisions(state);
-  if (profiling) simulationDiagnostics.collisionMs = performance.now() - collisionStarted;`,
-  "projectile and collision timing",
-);
+
+
 replaceSimOnce(
   "  processDeaths(state);\n  checkClock(state);\n}",
   `  processDeaths(state);
