@@ -63,6 +63,8 @@ jobs:
           test -f UnityProject/Packages/manifest.json
           grep -q '"com.unity.netcode.gameobjects": "2.4.3"' UnityProject/Packages/manifest.json
 
+          python3 UnitySetup/prepare_unity_project.py UnityProject
+
           # The upstream project omits ProjectVersion.txt even though its README
           # identifies the project as Unity 6000.0.51f1.
           if [ ! -f UnityProject/ProjectSettings/ProjectVersion.txt ]; then
