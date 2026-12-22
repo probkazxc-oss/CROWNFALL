@@ -11,7 +11,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: tamoura-android-${{ github.ref }}
@@ -110,18 +110,10 @@ jobs:
           test -s upstream/android/app/build/outputs/apk/debug/app-debug.apk
           ls -lh upstream/android/app/build/outputs/apk/debug/app-debug.apk
 
-      - name: Publish private test APK
-        uses: softprops/action-gh-release@v2
+      - name: Upload debug APK artifact
+        uses: actions/upload-artifact@v4
         with:
-          tag_name: tamoura-android-debug
-          name: CROWNFALL Android test build
-          prerelease: true
-          make_latest: false
-          overwrite_files: true
-          body: |
-            Experimental Android wrapper around the upstream Tamoura browser game.
-            Upstream revision: ${{ steps.upstream.outputs.sha }}
-
-            Mobile performance tier: 1.0 DPR, no dynamic shadow map, no bloom post-processing.
-            This build is for private testing. The LAN relay still requires a separate Node.js host.
-          files: upstream/android/app/build/outputs/apk/debug/app-debug.apk
+          name: app-debug-apk
+          path: upstream/android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 7
