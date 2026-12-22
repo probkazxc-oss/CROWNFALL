@@ -393,6 +393,7 @@ func _spawn_unit(is_player: bool, spawn_position: Vector3) -> void:
 		"health_fill": health_fill,
 		"team": "blue" if is_player else "red",
 		"cooldown": UNIT_FIRST_HIT,
+		"deploy_timer": 1.0,
 		"damage": UNIT_DAMAGE,
 		"speed": UNIT_SPEED,
 		"dead": false,
@@ -444,6 +445,14 @@ func _update_team_units(own_units: Array[Dictionary], opposing_units: Array[Dict
 		var node: Node3D = data["node"]
 		if not is_instance_valid(node):
 			data["dead"] = true
+			own_units[i] = data
+			continue
+
+		var deploy_timer := float(data.get("deploy_timer", 0.0))
+		if deploy_timer > 0.0:
+			data["deploy_timer"] = maxf(deploy_timer - delta, 0.0)
+			data["age"] = float(data.get("age", 0.0)) + delta
+			node.position.y = 0.8 + sin(float(data["age"]) * 7.0) * 0.035
 			own_units[i] = data
 			continue
 
