@@ -13,13 +13,63 @@ var bot_timer := 0.0
 var elixir_timer := 0.0
 var elixir_label: Label
 var message_label: Label
+var summon_button: Button
+var arena_camera: Camera3D
+var drag_active := false
+var drag_origin := Vector2.ZERO
+
+const PLAYER_DEPLOY_MIN_Z := 1.0
+const PLAYER_DEPLOY_MAX_Z := 10.5
+const PLAYER_DEPLOY_HALF_WIDTH := 5.2
+const DRAG_THRESHOLD := 35.0
 
 func _ready() -> void:
 	_build_arena()
 	_build_camera()
 	_build_lighting()
 	_build_ui()
+	message_label.text = "Зажми карту и перетащи на свою половину арены"
 	_update_ui()
+
+func _input(event: InputEvent) -> void:
+	if event is InputEventScreenTouch:
+		if event.pressed:
+			_begin_card_drag(event.position)
+		elif drag_active:
+			_finish_card_drag(event.position)
+	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+		if event.pressed:
+			_begin_card_drag(event.position)
+		elif drag_active:
+			_finish_card_drag(event.position)
+
+func _begin_card_drag(screen_position: Vector2) -> void:
+	if summon_button != null and summon_button.get_global_rect().has_point(screen_position):
+		drag_active = true
+		drag_origin = screen_position
+
+func _finish_card_drag(screen_position: Vector2) -> void:
+	var was_dragging := drag_origin.distance_to(screen_position) >= DRAG_THRESHOLD
+	drag_active = false
+	if not was_dragging:
+		return
+	get_viewport().set_input_as_handled()
+	_try_deploy_at_screen(screen_position)
+
+func _try_deploy_at_screen(screen_position: Vector2) -> void:
+	if arena_camera == null:
+		return
+	var ray_origin := arena_camera.project_ray_origin(screen_position)
+	var ray_direction := arena_camera.project_ray_normal(screen_position)
+	var hit = Plane(Vector3.UP, -0.1).intersects_ray(ray_origin, ray_direction)
+	if hit == null:
+		message_label.text = "Не удалось определить место размещения"
+		return
+	var spawn_position: Vector3 = hit
+	if absf(spawn_position.x) > PLAYER_DEPLOY_HALF_WIDTH or spawn_position.z < PLAYER_DEPLOY_MIN_Z or spawn_position.z > PLAYER_DEPLOY_MAX_Z:
+		message_label.text = "Размещать юнитов можно только на своей половине"
+		return
+	_summon_at(spawn_position)
 
 func _process(delta: float) -> void:
 	elixir_timer += delta
@@ -51,13 +101,13 @@ func _build_arena() -> void:
 	_add_tower("Red Right Tower", Vector3(3.8, 0.65, -7.0), Color(0.95, 0.32, 0.24), false)
 
 func _build_camera() -> void:
-	var camera := Camera3D.new()
-	camera.position = Vector3(0, 25, 20)
-	camera.rotation_degrees = Vector3(-48, 0, 0)
-	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
-	camera.size = 29.0
-	camera.current = true
-	add_child(camera)
+	arena_camera = Camera3D.new()
+	arena_camera.position = Vector3(0, 25, 20)
+	arena_camera.look_at(Vector3.ZERO, Vector3.UP)
+	arena_camera.projection = Camera3D.PROJECTION_ORTHOGONAL
+	arena_camera.size = 26.0
+	arena_camera.current = true
+	add_child(arena_camera)
 
 func _build_lighting() -> void:
 	var light := DirectionalLight3D.new()
@@ -95,7 +145,7 @@ func _build_ui() -> void:
 	elixir_label.add_theme_font_size_override("font_size", 24)
 	row.add_child(elixir_label)
 
-	var summon_button := Button.new()
+	summon_button = Button.new()
 	summon_button.text = "Рыцарь · 3"
 	summon_button.custom_minimum_size = Vector2(190, 64)
 	summon_button.pressed.connect(_on_summon_pressed)
@@ -111,15 +161,18 @@ func _build_ui() -> void:
 	layer.add_child(message_label)
 
 func _on_summon_pressed() -> void:
+	_summon_at(Vector3.ZERO)
+
+func _summon_at(spawn_position: Vector3) -> void:
 	if elixir < KNIGHT_COST:
 		message_label.text = "Недостаточно эликсира"
 		return
 	elixir -= KNIGHT_COST
-	_spawn_unit(true)
+	_spawn_unit(true, spawn_position)
 	message_label.text = "Рыцарь вступил в бой!"
 	_update_ui()
 
-func _spawn_unit(is_player: bool) -> void:
+func _spawn_unit(is_player: bool, spawn_position: Vector3 = Vector3.ZERO) -> void:
 	var unit := MeshInstance3D.new()
 	var mesh := CapsuleMesh.new()
 	mesh.radius = 0.42
@@ -129,7 +182,13 @@ func _spawn_unit(is_player: bool) -> void:
 	material.albedo_color = Color(0.2, 0.55, 1.0) if is_player else Color(0.95, 0.25, 0.2)
 	material.roughness = 0.82
 	unit.material_override = material
-	unit.position = Vector3(randf_range(-3.5, 3.5), 0.8, 8.0 if is_player else -8.0)
+	if is_player:
+		if spawn_position == Vector3.ZERO:
+			unit.position = Vector3(randf_range(-3.5, 3.5), 0.8, 8.0)
+		else:
+			unit.position = Vector3(spawn_position.x, 0.8, spawn_position.z)
+	else:
+		unit.position = Vector3(randf_range(-3.5, 3.5), 0.8, -8.0)
 	add_child(unit)
 	if is_player:
 		player_units.append(unit)
