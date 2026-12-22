@@ -108,7 +108,8 @@ func _update_drag_preview(screen_position: Vector2) -> void:
 	var snapped_z := clampf(point.z, PLAYER_DEPLOY_MIN_Z, PLAYER_DEPLOY_MAX_Z)
 	var snapped_x := clampf(point.x, -PLAYER_DEPLOY_HALF_WIDTH, PLAYER_DEPLOY_HALF_WIDTH)
 	deploy_marker.position = Vector3(snapped_x, 0.02, snapped_z)
-	deploy_marker.material_override = marker_valid_material if point.z >= PLAYER_DEPLOY_MIN_Z and point.z <= PLAYER_DEPLOY_MAX_Z and absf(point.x) <= PLAYER_DEPLOY_HALF_WIDTH else marker_invalid_material
+	var inside_arena := absf(point.x) <= ARENA_WIDTH * 0.5 and absf(point.z) <= ARENA_LENGTH * 0.5
+	deploy_marker.material_override = marker_valid_material if inside_arena else marker_invalid_material
 	deploy_marker.visible = true
 
 func _try_deploy_at_screen(screen_position: Vector2) -> void:
@@ -117,17 +118,19 @@ func _try_deploy_at_screen(screen_position: Vector2) -> void:
 		message_label.text = "Не удалось определить место размещения"
 		return
 	var point: Vector3 = hit
-	if absf(point.x) > PLAYER_DEPLOY_HALF_WIDTH:
-		message_label.text = "Выбери место в пределах своей зоны"
+	var inside_arena := absf(point.x) <= ARENA_WIDTH * 0.5 and absf(point.z) <= ARENA_LENGTH * 0.5
+	if not inside_arena:
+		message_label.text = "Выбери клетку внутри арены"
 		return
-	if point.z < PLAYER_DEPLOY_MIN_Z:
-		message_label.text = "Нельзя размещать войска на территории противника"
-		return
-	if point.z > PLAYER_DEPLOY_MAX_Z:
-		message_label.text = "Выбери место ближе к своей башне"
-		return
-	message_label.text = "Рыцарь вступил в бой!"
-	_summon_at(Vector3(point.x, 0.8, point.z))
+	# Snap the deployment to the nearest legal cell on the player's side.
+	# Keep the position across the lane (X) and clamp only the river-side axis (Z).
+	var spawn_x := clampf(point.x, -PLAYER_DEPLOY_HALF_WIDTH, PLAYER_DEPLOY_HALF_WIDTH)
+	var spawn_z := clampf(point.z, PLAYER_DEPLOY_MIN_Z, PLAYER_DEPLOY_MAX_Z)
+	if not is_equal_approx(spawn_z, point.z) or not is_equal_approx(spawn_x, point.x):
+		message_label.text = "Рыцарь размещён на ближайшей доступной клетке"
+	else:
+		message_label.text = "Рыцарь вступил в бой!"
+	_summon_at(Vector3(spawn_x, 0.8, spawn_z))
 
 func _process(delta: float) -> void:
 	if game_over:
