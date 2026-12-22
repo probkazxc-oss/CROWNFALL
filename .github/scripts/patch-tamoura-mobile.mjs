@@ -67,6 +67,39 @@ replaceOnce(
 );
 
 replaceOnce(
+  "  render(dt: number): void {",
+  `  /** Lightweight menu rendering: preserve the animated river but skip combat-only pools and effect bookkeeping. */
+  renderIdle(dt: number): void {
+    if (this.waterTex) {
+      this.waterTime += dt;
+      this.waterTex.offset.x = this.waterTime * 0.04;
+    }
+    if (this.waterSparkles) {
+      for (let i = 0; i < this.waterSparkles.count; i++) {
+        const phase = i * 1.917;
+        const x = ((i * 3.73 + this.waterTime * (0.7 + (i % 3) * 0.16)) % (ARENA_WIDTH + 2)) -
+          (ARENA_WIDTH + 2) / 2;
+        WATER_POS.set(
+          x,
+          0.085 + Math.sin(this.waterTime * 2.4 + phase) * 0.012,
+          ((i * 0.73) % 1.7) - 0.85,
+        );
+        const pulse = 0.45 + 0.55 * Math.abs(Math.sin(this.waterTime * 3.1 + phase));
+        WATER_SCALE.set(pulse, pulse, 1);
+        WATER_M.compose(WATER_POS, WATER_QUAT, WATER_SCALE);
+        this.waterSparkles.setMatrixAt(i, WATER_M);
+      }
+      this.waterSparkles.instanceMatrix.needsUpdate = true;
+    }
+    if (this.composer) this.composer.render();
+    else this.renderer.render(this.scene, this.camera);
+  }
+
+  render(dt: number): void {`,
+  "lightweight idle/menu renderer",
+);
+
+replaceOnce(
   "    this.syncProjectiles(state);",
   "    // Resolve entity targets once per frame instead of scanning the full entity array per unit/projectile.\n    const entityById = new Map(state.entities.map((entity) => [entity.id, entity]));\n    this.syncProjectiles(state, entityById);",
   "per-frame entity lookup map",
@@ -86,4 +119,18 @@ if (targetLookupCount !== 4) {
 source = source.split(targetLookup).join("entityById.get(e.targetId ?? -1)");
 
 fs.writeFileSync(file, source);
-console.log("Applied CROWNFALL mobile performance tier to src/render3d/scene3d.ts");
+
+// Keep the home/deck screens visually alive without running combat-only work.
+const mainFile = "upstream/src/main.ts";
+let mainSource = fs.readFileSync(mainFile, "utf8");
+const menuRender = "    scene.render(dt);\n    requestAnimationFrame(frame);\n    return;";
+const menuRenderCount = mainSource.split(menuRender).length - 1;
+if (menuRenderCount !== 1) {
+  throw new Error(`Expected exactly one idle menu render block, found ${menuRenderCount}. Upstream changed; refusing a partial patch.`);
+}
+mainSource = mainSource.replace(
+  menuRender,
+  "    // Preserve ambient river animation while skipping combat-only scene work.\n    scene.renderIdle(dt);\n    requestAnimationFrame(frame);\n    return;",
+);
+fs.writeFileSync(mainFile, mainSource);
+console.log("Applied CROWNFALL mobile performance tier to scene3d.ts and main.ts");
