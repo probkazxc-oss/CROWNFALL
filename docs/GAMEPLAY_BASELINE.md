@@ -14,10 +14,10 @@
 ## Elixir
 
 - Elixir cap: 10.
-- Starting elixir: 5 (prototype setting; verify against the chosen reference ruleset before final balance).
+- Starting elixir: 5.
 - Both sides use the same regeneration interval in 1v1.
-- Prototype base interval: 1 elixir per 1.8 seconds.
-- Regulation: x1 for the first 2 minutes, x2 for the final minute.
+- Base interval: 1 elixir per 2.8 seconds in 1v1; x2 = 1.4 seconds, x3 ≈ 0.93 seconds.
+- Regulation: x1 for the first 2 minutes, x2 for the final minute (starts with 60 seconds remaining).
 - Overtime: x2 for the first minute, x3 for the final minute.
 - Elixir accrual uses a carried timer remainder so phase changes do not discard accumulated time.
 
@@ -35,7 +35,9 @@
 - King Tower starts inactive in the current prototype.
 - Destroying either Crown Tower activates that side's King Tower.
 - Towers reacquire targets continuously while valid enemies are in range.
-- Tower projectiles currently home toward a living unit target.
+- Tower projectiles home toward their unit target and resolve damage through one central damage handler.
+- Inactive King Towers are excluded from troop target selection until activated.
+- Side-tower destruction awards one crown and activates the King Tower.
 
 ## Modes
 
@@ -47,6 +49,7 @@
 ## Development rules
 
 - Build and test one vertical slice at a time.
-- Keep placeholder assets until core gameplay is stable.
+- Use lightweight procedural placeholder models while core gameplay is stabilized; keep draw calls and shadow cost low for Android.
 - Keep gameplay data separate from UI as the project grows.
+- Unit damage is centralized; dead units are marked once, their health bar is updated, and they are removed from targeting immediately.
 - CI success confirms import/export; it does not replace real-device gameplay testing.
