@@ -6,6 +6,7 @@ on:
       - tamoura-mobile
     paths:
       - ".github/workflows/tamoura-android.yml"
+      - ".github/scripts/patch-tamoura-mobile.mjs"
       - "docs/TAMOURA_ANDROID_PORT.md"
   workflow_dispatch:
 
@@ -39,6 +40,11 @@ jobs:
           repository: Tamoura/clash-royale-clone
           ref: main
           path: upstream
+
+      - name: Apply guarded mobile performance patch
+        run: |
+          node .github/scripts/patch-tamoura-mobile.mjs
+          git -C upstream diff --check
 
       - name: Record upstream revision
         id: upstream
@@ -114,5 +120,6 @@ jobs:
             Experimental Android wrapper around the upstream Tamoura browser game.
             Upstream revision: ${{ steps.upstream.outputs.sha }}
 
+            Mobile performance tier: 1.0 DPR, no dynamic shadow map, no bloom post-processing.
             This build is for private testing. The LAN relay still requires a separate Node.js host.
           files: upstream/android/app/build/outputs/apk/debug/app-debug.apk
