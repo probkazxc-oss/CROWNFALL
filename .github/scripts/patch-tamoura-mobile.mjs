@@ -78,11 +78,12 @@ replaceOnce(
   "projectile target lookup",
 );
 
-replaceOnce(
-  "state.entities.find((o) => o.id === e.targetId)",
-  "entityById.get(e.targetId ?? -1)",
-  "unit target lookups",
-);
+const targetLookup = "state.entities.find((o) => o.id === e.targetId)";
+const targetLookupCount = source.split(targetLookup).length - 1;
+if (targetLookupCount !== 4) {
+  throw new Error(`Expected exactly 4 unit target lookups, found ${targetLookupCount}. Upstream changed; refusing a partial patch.`);
+}
+source = source.split(targetLookup).join("entityById.get(e.targetId ?? -1)");
 
 fs.writeFileSync(file, source);
 console.log("Applied CROWNFALL mobile performance tier to src/render3d/scene3d.ts");
