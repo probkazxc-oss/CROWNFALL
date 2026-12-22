@@ -1,0 +1,118 @@
+# Clash Royale mechanics reference for CROWNFALL
+
+> Research notes, not a specification to copy blindly. This document records publicly documented mechanics that can inform CROWNFALL's own implementation. Gameplay values must be rechecked before each balance pass because Clash Royale changes over time.
+
+**Last checked:** 2026-12-22  
+**Scope:** Standard 1v1 battle rules and general troop/card combat concepts. Event modes may use different rules.
+
+## 1. Verified standard match rules
+
+| Mechanic | Reference behavior | Evidence / confidence | CROWNFALL status |
+|---|---|---|---|
+| Main battle duration | 3 minutes | Supercell's current Elixir help page describes minutes 1–3 of battle. The historical 2019 rules update states the full match became 5 minutes. | Our current prototype uses 3 minutes. |
+| Overtime | Up to 2 additional minutes | Supercell's current Elixir page documents overtime minutes 4 and 5; 2019 update explicitly says overtime lasts 2 minutes. | Our prototype currently uses only 1 minute. |
+| Elixir generation, minute 1 | x1 | Official Supercell support | Prototype rate needs calibration. |
+| Elixir generation, minute 2 | x1 | Official Supercell support | Prototype rate needs calibration. |
+| Elixir generation, minute 3 | x2 | Official Supercell support | Prototype currently switches to double elixir only in its final minute; timing needs correction. |
+| Elixir generation, overtime minute 1 | x2 | Official Supercell support | Not implemented to reference timing yet. |
+| Elixir generation, overtime minute 2 | x3 | Official Supercell support | Not implemented. |
+| Card cycle | After playing a card, play four other cards before it returns to the hand. | Supercell 1v1 help page | Planned; verify implementation when deck/hand work resumes. |
+
+Sources:
+- [Supercell Support (Russian): Elixir rules](https://support.clashroyale.com/hc/ru/articles/49484936933403-%D0%AD%D0%BB%D0%B8%D0%BA%D1%81%D0%B8%D1%80)
+- [Supercell Support: 1v1 Battle and card cycle](https://support.clashroyale.com/hc/en-us/articles/49484904683803-1v1-Battle)
+- [Supercell, November 2019 update: five-minute battles and two-minute overtime](https://supercell.com/en/games/clashroyale/blog/release-notes/november-update/)
+
+## 2. Combat parameters to collect per unit
+
+Do not treat a card's displayed damage and attack interval as the complete combat model. For each troop/building, collect:
+
+- Elixir cost and card type.
+- Hitpoints (HP).
+- Damage per hit and damage per second (DPS), where applicable.
+- Hit time / attack interval.
+- First-hit or attack-load behavior.
+- Melee or ranged attack range.
+- Movement speed and movement type.
+- Valid target classes: ground, air, buildings, or combinations.
+- Target preference / target-selection rules.
+- Splash radius, projectile speed, and projectile behavior, if applicable.
+- Spawn count, spawn delay, and deployment time.
+- Special effects: stun, slow, knockback, shield, healing, death damage, etc.
+- Level and balance-update date for every numeric value.
+
+### Important terminology
+
+- **Hit time** is the time interval between attacks. Some in-game labels call this “Hit Speed” even though the displayed unit is seconds.
+- **First hit / load time** can make the first attack happen sooner or later than a simple full attack interval would suggest. Troops can build up part of an attack while moving.
+- **DPS** is useful for comparison, but it does not replace per-hit damage, attack timing, target rules, or animation/projectile timing.
+
+Reference:
+- [RoyaleAPI: Hit Speed vs Hit Time](https://help.royaleapi.com/en/faq_hit_speed.html)
+- [RoyaleAPI: Hit Time, Load Time and First Hit](https://royaleapi.com/blog/secret-stats?lang=en)
+
+## 3. Card data sources and limitations
+
+- [RoyaleAPI card database](https://royaleapi.com/cards) is useful for browsing card stats, balance context, and current meta.
+- [RoyaleAPI public card metadata repository](https://github.com/RoyaleAPI/cr-api-data) provides structured card metadata such as card key, name, elixir cost, type, rarity, and arena.
+- RoyaleAPI's public site is an analytics/reference source, not an official Supercell specification. Verify numeric combat values against current in-game information or a more recently extracted dataset before treating them as implementation truth.
+- Do not scrape or bundle copyrighted game assets. CROWNFALL uses original names, models, textures, sounds, UI, and code.
+
+## 4. Arena and placement research checklist
+
+The following details still need reliable measurement or source-backed confirmation. Do not invent exact tile dimensions from screenshots.
+
+- Arena playable width and length in tiles.
+- River width and exact lane/bridge coordinates.
+- Legal deployment area for ordinary troops.
+- Special deployment exceptions for spells or cards with anywhere-placement behavior.
+- Tower positions, attack ranges, target priorities, and activation conditions.
+- Pathfinding around bridges and buildings.
+- Whether units can change lanes and under what conditions.
+
+For CROWNFALL, the intended placement behavior is:
+- Preserve the player's selected lane / lateral coordinate.
+- If the selected depth is on the opponent's side, clamp it to the nearest legal deployment position on the player's side.
+- Keep the preview marker at the actual snapped deployment position.
+- Special cards may later define their own placement rules.
+
+## 5. Tower and match-resolution research checklist
+
+Collect separately for Princess/Crown Towers and King Tower:
+
+- HP by level.
+- Damage per shot.
+- Attack interval / hit time.
+- Range and target classes.
+- Activation rules for the King Tower.
+- Projectile travel time and whether damage applies on impact.
+- Tower-count and tie-breaker rules at the end of regulation and overtime.
+
+Do not assume all towers share the same values or behavior.
+
+## 6. Implementation guidance for CROWNFALL
+
+1. Keep reference values in data resources / configuration, not scattered through gameplay code.
+2. Separate reference values from CROWNFALL's chosen balance values.
+3. Record source URL, date checked, level, and any assumptions beside each imported value.
+4. Implement mechanics in small testable systems: elixir clock, card cycle, deployment validation, target selection, attack timing, projectile resolution, tower rules, match resolution.
+5. Use original CROWNFALL assets and presentation. The reference is for learning and behavior, not copying protected art, audio, branding, or source code.
+6. Treat official Supercell help pages as the strongest source for published rules; use RoyaleAPI and technical community research as secondary sources for detailed stats and engine behavior.
+
+## 7. Known differences in the current CROWNFALL prototype
+
+Based on the current project notes, the prototype currently has a 3-minute main timer and 1-minute overtime, with a simplified double-elixir phase. This differs from the documented standard Clash Royale schedule:
+
+- Reference: 3-minute regulation + up to 2-minute overtime.
+- Reference elixir: x1 / x1 / x2 / x2 / x3 by minute.
+- Current prototype: 3-minute regulation + 1-minute overtime; simplified x2 timing.
+
+These are comparison notes, not an instruction to change the code immediately. We should first finish and test the current arena, deployment, combat, and tower systems, then update match timing as a separate verified task.
+
+## 8. Research log
+
+| Date | Area | Result |
+|---|---|---|
+| 2026-12-22 | Elixir and match timing | Official support confirms x1, x1, x2 during regulation and x2, x3 during overtime. |
+| 2026-12-22 | Card cycle | Supercell states that four other cards must be played before a used card cycles back. |
+| 2026-12-22 | Attack timing terminology | RoyaleAPI distinguishes hit time from first-hit/load behavior. |
