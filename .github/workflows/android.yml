@@ -74,7 +74,9 @@ jobs:
           test -f "${TEMPLATE_TMP}/templates/android_debug.apk"
           test -f "${TEMPLATE_TMP}/templates/android_release.apk"
           cp "${TEMPLATE_TMP}"/templates/* "${TEMPLATE_DIR}/"
-          cp "${TEMPLATE_TMP}/version.txt" "${TEMPLATE_DIR}/version.txt"
+          VERSION_FILE="$(find "${TEMPLATE_TMP}" -type f -name version.txt -print -quit)"
+          test -n "${VERSION_FILE}"
+          cp "${VERSION_FILE}" "${TEMPLATE_DIR}/version.txt"
           test -s "${TEMPLATE_DIR}/android_debug.apk"
           echo "Installed Godot 4.4.1 Android export templates"
 
