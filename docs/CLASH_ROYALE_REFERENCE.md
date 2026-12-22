@@ -10,9 +10,9 @@
 | Mechanic | Reference behavior | Evidence / confidence | CROWNFALL status |
 |---|---|---|---|
 | Main battle duration | 3 minutes | Supercell's current Elixir help page describes minutes 1–3 of battle. The historical 2019 rules update states the full match became 5 minutes. | Our current prototype uses 3 minutes. |
-| Overtime | Up to 2 additional minutes | Supercell's current Elixir page documents overtime minutes 4 and 5; 2019 update explicitly says overtime lasts 2 minutes. | Our prototype currently uses only 1 minute. |
+| Overtime | Up to 2 additional minutes | Supercell's current Elixir page documents overtime minutes 4 and 5; 2019 update explicitly says overtime lasts 2 minutes. | Implemented: 2-minute overtime. |
 | Elixir generation, minute 1 | x1 | Official Supercell support | Prototype rate: 2.8 seconds per elixir at x1; x2 and x3 scale by the multiplier. |
-| Elixir generation, minute 2 | x1 | Official Supercell support | Prototype rate needs calibration. |
+| Elixir generation, minute 2 | x1 | Official Supercell support | Implemented: 2.8 seconds per elixir at x1. |
 | Elixir generation, minute 3 | x2 | Official Supercell support | Implemented: double elixir starts at the beginning of minute 3. |
 | Elixir generation, overtime minute 1 | x2 | Official Supercell support | Implemented: double elixir for the first overtime minute. |
 | Elixir generation, overtime minute 2 | x3 | Official Supercell support | Implemented: triple elixir in the final overtime minute. |
@@ -101,7 +101,7 @@ Do not assume all towers share the same values or behavior.
 
 ## 7. Known differences in the current CROWNFALL prototype
 
-The prototype now follows the documented standard match duration and elixir phase schedule:
+The prototype follows the documented standard match duration and elixir phase schedule:
 
 - Regulation: 3 minutes.
 - Overtime: up to 2 minutes.
@@ -110,10 +110,15 @@ The prototype now follows the documented standard match duration and elixir phas
 
 The Knight prototype uses scaled CROWNFALL balance values (160 HP / 24 damage), not the reference game's level-11 raw values. Its combat timing and target class follow the reference baseline: 3 elixir, ground targets, 1.2-second hit interval, 0.5-second first hit, and medium melee range.
 
-## 8. Research log
+## 8. Knight reference data
+
+Current secondary reference data (CrownStats, checked 2026-12-22) lists the standard Knight as a 3-Elixir ground troop with 1,766 HP and 202 damage at level 11, a 1.2-second hit interval, 0.5-second first hit, medium movement speed, and medium melee range (about 1.2 tiles). These values can change with balance updates. CROWNFALL deliberately uses scaled prototype HP and damage while preserving the timing and target-class behavior. Source: [CrownStats Knight stats](https://crownstats.com/cards/knight).
+
+## 9. Research log
 
 | Date | Area | Result |
 |---|---|---|
 | 2026-12-22 | Elixir and match timing | Official support confirms x1, x1, x2 during regulation and x2, x3 during overtime. |
 | 2026-12-22 | Card cycle | Supercell states that four other cards must be played before a used card cycles back. |
 | 2026-12-22 | Attack timing terminology | RoyaleAPI distinguishes hit time from first-hit/load behavior. |
+| 2026-12-22 | Knight reference data | Secondary current stats checked: 3 elixir, 1.2 s hit time, 0.5 s first hit, ground targets, medium movement, medium melee range. |
