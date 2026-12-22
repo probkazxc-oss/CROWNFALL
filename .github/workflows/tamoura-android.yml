@@ -118,7 +118,7 @@ jobs:
           mkdir -p apk-publish
           cp upstream/android/app/build/outputs/apk/debug/app-debug.apk apk-publish/CROWNFALL-Android-debug.apk
           cd apk-publish
-          git init --initial-branch=apk-download
+          git init --object-format=sha1 --initial-branch=apk-download
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add CROWNFALL-Android-debug.apk
