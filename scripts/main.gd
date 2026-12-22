@@ -602,8 +602,9 @@ func _movement_waypoint(from_position: Vector3, target_position: Vector3) -> Vec
 	var target_side := signf(target_position.z)
 	if from_side != 0.0 and target_side != 0.0 and from_side != target_side:
 		var bridge_x := -3.2 if absf(from_position.x + 3.2) < absf(from_position.x - 3.2) else 3.2
-		if absf(from_position.z) > 1.25:
+		if absf(from_position.z) > 0.65:
 			return Vector3(bridge_x, from_position.y, signf(from_position.z) * 0.45)
+		return Vector3(bridge_x, from_position.y, -signf(from_position.z) * 0.65)
 	return target_position
 
 func _spawn_projectile(start_position: Vector3, target: Node3D, damage: float, color: Color) -> void:
