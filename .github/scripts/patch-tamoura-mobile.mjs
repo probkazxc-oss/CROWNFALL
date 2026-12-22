@@ -318,7 +318,7 @@ if (perfEnabled) {
   "opt-in performance overlay",
 );
 replaceMainOnce(
-  "function frame(now: number): void {\n  const frameIntervalMs = Math.max(0.01, now - last);\n  const dt = Math.min(0.25, frameIntervalMs / 1000);",
+  "function frame(now: number): void {\n  const dt = Math.min(0.25, (now - last) / 1000);\n  last = now;",
   `function frame(now: number): void {
   const perfFrameStarted = perfEnabled ? performance.now() : 0;
   perfSimMs = 0;
