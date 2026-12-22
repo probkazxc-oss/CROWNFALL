@@ -19,7 +19,7 @@ jobs:
   unity-personal-auth:
     name: Test official Unity CLI browser sign-in
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: 10
     steps:
       - name: Install official Unity CLI
         shell: bash
@@ -29,16 +29,50 @@ jobs:
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
           "$HOME/.local/bin/unity" --version
 
-      - name: Start official Unity account sign-in
+      - name: Start sign-in and publish the temporary link immediately
         shell: bash
         run: |
+          set -euo pipefail
+          CLI="$HOME/.local/bin/unity"
+          "$CLI" auth login --non-interactive --format json > auth-login.log 2>&1 &
+          auth_pid=$!
+          auth_url=""
+          for i in $(seq 1 60); do
+            if grep -q 'auth_url=' auth-login.log; then
+              auth_url="$(sed -n 's/.*auth_url=//p' auth-login.log | head -n 1)"
+              break
+            fi
+            if ! kill -0 "$auth_pid" 2>/dev/null; then
+              break
+            fi
+            sleep 2
+          done
+
+          if [ -n "$auth_url" ]; then
+            {
+              echo "## Unity account sign-in"
+              echo
+              echo "**Open this temporary Unity sign-in link immediately while this workflow is running:**"
+              echo
+              echo "$auth_url"
+              echo
+              echo "This link is temporary. Do not share it with anyone."
+            } >> "$GITHUB_STEP_SUMMARY"
+            echo "Temporary sign-in link published to the run summary."
+          else
+            echo "No auth_url was emitted. CLI output:"
+            cat auth-login.log
+            wait "$auth_pid" || true
+            exit 1
+          fi
+
           set +e
-          timeout --signal=INT --kill-after=20s 8m \
-            "$HOME/.local/bin/unity" auth login --non-interactive --format json 2>&1 | tee auth-login.log
-          login_status=${PIPESTATUS[0]}
+          wait "$auth_pid"
+          login_status=$?
+          set -e
+          cat auth-login.log
           if [ "$login_status" -ne 0 ]; then
             echo "Unity sign-in did not complete (exit code: $login_status)."
-            echo "If the workflow timed out, inspect the auth_url= line in this step's log and open it in your own browser."
             exit "$login_status"
           fi
-          "$HOME/.local/bin/unity" auth status --format json
+          "$CLI" auth status --format json
