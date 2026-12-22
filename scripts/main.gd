@@ -836,7 +836,7 @@ func _update_elixir_phase() -> void:
 	var next_multiplier := 1
 	if in_overtime:
 		next_multiplier = 3 if overtime_left <= 60.0 else 2
-	elif match_time_left <= 120.0:
+	elif match_time_left <= 60.0:
 		next_multiplier = 2
 	if next_multiplier != elixir_multiplier:
 		elixir_multiplier = next_multiplier
