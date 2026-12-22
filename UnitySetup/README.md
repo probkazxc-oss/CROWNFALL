@@ -21,12 +21,14 @@ The Unity project is checked out during CI into UnityProject/; its large importe
 - [x] Base project pinned to a specific upstream commit.
 - [x] Android build workflow added.
 - [x] Android build entry point configured for an ARM64 APK.
-- [ ] First Unity CI build completed.
+- [x] Offline source-preparation script passed in GitHub Actions on the pinned upstream project.
+- [ ] Unity Editor import and compile completed.
+- [ ] First Unity Android APK built.
 - [ ] Offline behaviour verified on a real Android device.
 - [ ] Host / Join local-network co-op implemented.
 - [ ] Two-device hotspot test passed.
 
-The bot and gameplay logic are local code, and the inspected gameplay scripts do not call a remote game backend. However, the offline claim is not considered device-tested until the first APK is built and launched with mobile data and Wi-Fi internet access disabled.
+The bot and gameplay logic are local code, and the inspected gameplay scripts do not call a remote game backend. The CI preparation step removes the unused Ads, Analytics, Purchasing, Collaboration and Multiplayer Center package dependencies and disables Unity Connect/service startup. Netcode for GameObjects and its Unity Transport dependency are retained for direct local-network co-op. The source-preparation step has passed in GitHub Actions, but the offline claim is not considered device-tested until the APK is built and launched with mobile data and Wi-Fi internet access disabled.
 
 ## Important asset notice
 
@@ -40,7 +42,7 @@ The workflow uses GameCI and a Unity Personal license. GameCI's current activati
 - UNITY_EMAIL: email for the Unity account.
 - UNITY_PASSWORD: password for the Unity account.
 
-The .ulf file is normally produced through Unity Hub on a computer. Since the current workflow has no Unity license secret, a successful APK build cannot yet be claimed. Once the secrets exist, open the repository's Actions tab, select CROWNFALL Unity Android, and run the workflow on branch unity-migration. The APK will be uploaded as the CROWNFALL-Unity-Android artifact.
+The .ulf file is normally produced through Unity Hub on a computer. At the latest CI check, these secrets were absent: source preparation passed, and the Unity build step was skipped. A successful APK build therefore cannot yet be claimed. Once the secrets exist, open the repository's Actions tab, select CROWNFALL Unity Android, and run the workflow on branch unity-migration. The APK will be uploaded as the CROWNFALL-Unity-Android artifact.
 
 The APK uses package ID com.crownfall.unity, so it installs separately from the existing Godot build. The current first-build path uses Unity's default debug signing; a persistent private keystore must be configured before relying on seamless install-over-old updates.
 
