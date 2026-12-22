@@ -68,7 +68,7 @@ replaceOnce(
 
 replaceOnce(
   "    this.syncProjectiles(state);",
-  "    // Resolve entity targets once per frame instead of scanning the full entity array per unit/projectile.\\n    const entityById = new Map(state.entities.map((entity) => [entity.id, entity]));\\n    this.syncProjectiles(state, entityById);",
+  "    // Resolve entity targets once per frame instead of scanning the full entity array per unit/projectile.\n    const entityById = new Map(state.entities.map((entity) => [entity.id, entity]));\n    this.syncProjectiles(state, entityById);",
   "per-frame entity lookup map",
 );
 
