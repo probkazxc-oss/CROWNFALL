@@ -245,14 +245,14 @@ ${sceneAnchor}`,
 fs.writeFileSync(sceneFile, sceneSource);
 
 // The overlay is opt-in via ?perf=1 and is absent from normal play.
-const mainFile = "upstream/src/main.ts";
-let mainSource = fs.readFileSync(mainFile, "utf8");
+const diagnosticsMainFile = "upstream/src/main.ts";
+let diagnosticsMainSource = fs.readFileSync(diagnosticsMainFile, "utf8");
 function replaceMainOnce(before, after, label) {
-  const count = mainSource.split(before).length - 1;
+  const count = diagnosticsMainSource.split(before).length - 1;
   if (count !== 1) {
     throw new Error(`Expected exactly one main-loop match for "${label}", found ${count}. Upstream changed; refusing a partial patch.`);
   }
-  mainSource = mainSource.replace(before, after);
+  diagnosticsMainSource = diagnosticsMainSource.replace(before, after);
 }
 replaceMainOnce(
   'import { SANDBOX_ELIXIR_RATE, isDoubleElixir, tick } from "./game/sim";',
@@ -300,11 +300,11 @@ replaceMainOnce(
   "frame profiling start",
 );
 const tickCall = "        tick(battle, SIM_DT);";
-const tickCount = mainSource.split(tickCall).length - 1;
+const tickCount = diagnosticsMainSource.split(tickCall).length - 1;
 if (tickCount !== 2) {
   throw new Error(`Expected exactly two simulation tick calls, found ${tickCount}.`);
 }
-mainSource = mainSource.split(tickCall).join(`        const simStarted = perfEnabled ? performance.now() : 0;
+diagnosticsMainSource = diagnosticsMainSource.split(tickCall).join(`        const simStarted = perfEnabled ? performance.now() : 0;
         tick(battle, SIM_DT);
         if (perfEnabled) {
           perfSimMs += performance.now() - simStarted;
@@ -352,8 +352,8 @@ replaceMainOnce(
   requestAnimationFrame(frame);`,
   "render and HUD profiling",
 );
-fs.writeFileSync(mainFile, mainSource);
+fs.writeFileSync(diagnosticsMainFile, diagnosticsMainSource);
 console.log("Applied opt-in battle diagnostics to sim.ts, scene3d.ts and main.ts");
 
-fs.writeFileSync(mainFile, mainSource);
+fs.writeFileSync(diagnosticsMainFile, diagnosticsMainSource);
 console.log("Applied CROWNFALL mobile performance tier and opt-in battle diagnostics");
