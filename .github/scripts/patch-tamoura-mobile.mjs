@@ -62,7 +62,7 @@ replaceOnce(
 
 replaceOnce(
   "  private syncProjectiles(state: BattleState): void {",
-  "  private syncProjectiles(state: BattleState, entityById: ReadonlyMap<number, BattleState[\\"entities\\"][number]>): void {",
+  '  private syncProjectiles(state: BattleState, entityById: ReadonlyMap<number, BattleState["entities"][number]>): void {',
   "projectile entity lookup map",
 );
 
