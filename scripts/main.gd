@@ -635,6 +635,12 @@ func _add_tower(tower_name: String, tower_position: Vector3, color: Color, is_pl
 	tower.position = tower_position
 	add_child(tower)
 
+	var base_mesh := CylinderMesh.new()
+	base_mesh.top_radius = 1.02
+	base_mesh.bottom_radius = 1.12
+	base_mesh.height = 0.28
+	_add_unit_part(tower, "StoneBase", base_mesh, Color(0.34, 0.32, 0.29), Vector3(0, 0.14, 0))
+
 	var body := MeshInstance3D.new()
 	var body_mesh := CylinderMesh.new()
 	body_mesh.top_radius = 0.8
@@ -647,6 +653,18 @@ func _add_tower(tower_name: String, tower_position: Vector3, color: Color, is_pl
 	body.material_override = body_material
 	body.position.y = 0.9
 	tower.add_child(body)
+
+	var trim_mesh := CylinderMesh.new()
+	trim_mesh.top_radius = 0.86
+	trim_mesh.bottom_radius = 0.90
+	trim_mesh.height = 0.16
+	_add_unit_part(tower, "GoldTrim", trim_mesh, Color(0.82, 0.65, 0.30), Vector3(0, 1.62, 0))
+
+	for battlement_x in [-0.58, 0.58]:
+		for battlement_z in [-0.58, 0.58]:
+			var battlement_mesh := BoxMesh.new()
+			battlement_mesh.size = Vector3(0.30, 0.34, 0.30)
+			_add_unit_part(tower, "Battlement", battlement_mesh, color.lightened(0.12), Vector3(battlement_x, 1.88, battlement_z))
 
 	var roof := MeshInstance3D.new()
 	var roof_mesh := CylinderMesh.new()
