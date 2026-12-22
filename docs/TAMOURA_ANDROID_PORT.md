@@ -22,6 +22,8 @@ Workflow: `.github/workflows/tamoura-android.yml`
 
 ## Mobile performance tier
 
+The idle/menu path now uses a lightweight renderer: the animated river and sparkle instances remain active, while combat-only particle-pool scans and effect/death-list processing are skipped until a battle is active. The normal render loop remains uncapped and follows the device display refresh.
+
 The private Android build applies a guarded patch from `.github/scripts/patch-tamoura-mobile.mjs` to the checked-out upstream source before tests/build. It refuses to modify the source if expected upstream code has changed.
 
 - Mobile render pixel ratio is capped at 1.0 to reduce GPU fragment load.
