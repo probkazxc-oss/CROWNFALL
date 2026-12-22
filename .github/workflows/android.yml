@@ -2,7 +2,7 @@ name: Build Android APK
 
 on:
   push:
-    branches: [main, master]
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -16,16 +16,32 @@ jobs:
       image: barichello/godot-ci:4.4.1
     timeout-minutes: 30
     steps:
-      - name: Check out project
-        uses: actions/checkout@v4
-        with:
-          ref: ${{ github.ref }}
+      - name: Download source archive (avoid Git SHA-1/SHA-256 mismatch)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          curl --fail --location --retry 3 --retry-delay 2 \
+            -H "Authorization: Bearer ${GH_TOKEN}" \
+            -H "Accept: application/vnd.github+json" \
+            "${GITHUB_API_URL}/repos/${GITHUB_REPOSITORY}/tarball/${GITHUB_SHA}" \
+            --output /tmp/crownfall-source.tar.gz
+          tar -xzf /tmp/crownfall-source.tar.gz \
+            --strip-components=1 -C "${GITHUB_WORKSPACE}"
+          test -f "${GITHUB_WORKSPACE}/project.godot"
+          test -f "${GITHUB_WORKSPACE}/scenes/main.tscn"
+          test -f "${GITHUB_WORKSPACE}/scripts/main.gd"
+          echo "Source archive extracted for ${GITHUB_SHA}"
 
       - name: Verify Godot project
-        run: godot --headless --path . --editor --quit
+        run: |
+          set -euo pipefail
+          godot --version
+          godot --headless --path . --editor --quit
 
       - name: Create temporary debug signing key
         run: |
+          set -euo pipefail
           keytool -genkeypair -v \
             -keystore debug.keystore \
             -storepass android \
@@ -36,9 +52,11 @@ jobs:
 
       - name: Export Android APK
         run: |
+          set -euo pipefail
           mkdir -p build
           godot --headless --path . --export-debug "Android" build/CROWNFALL-debug.apk
           test -s build/CROWNFALL-debug.apk
+          file build/CROWNFALL-debug.apk
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
