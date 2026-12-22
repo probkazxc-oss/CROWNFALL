@@ -1,0 +1,44 @@
+name: CROWNFALL Unity Personal auth probe
+
+on:
+  push:
+    branches:
+      - unity-cli-experiment
+    paths:
+      - ".github/workflows/unity-personal-auth-probe.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: crownfall-unity-personal-auth-probe
+  cancel-in-progress: false
+
+jobs:
+  unity-personal-auth:
+    name: Test official Unity CLI browser sign-in
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - name: Install official Unity CLI
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -fsSL https://unity.com/install.sh | bash
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          "$HOME/.local/bin/unity" --version
+
+      - name: Start official Unity account sign-in
+        shell: bash
+        run: |
+          set +e
+          timeout --signal=INT --kill-after=20s 8m \
+            "$HOME/.local/bin/unity" auth login --non-interactive --format json 2>&1 | tee auth-login.log
+          login_status=${PIPESTATUS[0]}
+          if [ "$login_status" -ne 0 ]; then
+            echo "Unity sign-in did not complete (exit code: $login_status)."
+            echo "If the workflow timed out, inspect the auth_url= line in this step's log and open it in your own browser."
+            exit "$login_status"
+          fi
+          "$HOME/.local/bin/unity" auth status --format json
