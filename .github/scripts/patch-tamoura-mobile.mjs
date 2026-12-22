@@ -662,7 +662,7 @@ const newLobby = [
   '  let hostAddress = "";',
   "  const wire = (c: RoomClient): void => {",
   "    client = c;",
-  '    c.onCreated = (code) => { status.textContent = nativeAndroid ? "Host IP: " + hostAddress + ":3110\\nRoom code: " + code + "\\nShare both with your friend." : "Room code: " + code + ". Tell your friend, then wait…"; };',
+  '    c.onCreated = (code) => { status.textContent = nativeAndroid ? "Host IP: " + hostAddress + "\\nPort: 3110\\nRoom code: " + code + "\\nEnter the IP (without port) and code on the other phone." : "Room code: " + code + ". Tell your friend, then wait…"; };',
   "    c.onStart = (p) => {",
   "      closeDeckPicker();",
   "      startOnlineMatch(c, p.role, p.hostDeck, p.guestDeck, p.mode);",
