@@ -19,8 +19,8 @@ const TOWER_RANGE := 5.8
 const TOWER_DAMAGE := 16.0
 const TOWER_ATTACK_RATE := 1.15
 
-var elixir := STARTING_ELIXIR
-var bot_elixir := STARTING_ELIXIR
+var elixir := float(STARTING_ELIXIR)
+var bot_elixir := float(STARTING_ELIXIR)
 var player_units: Array[Dictionary] = []
 var enemy_units: Array[Dictionary] = []
 var towers: Array[Dictionary] = []
@@ -39,9 +39,12 @@ var drag_active := false
 var drag_origin := Vector2.ZERO
 var game_over := false
 var match_time_left := 180.0
-var overtime_left := 60.0
+var overtime_left := 120.0
 var in_overtime := false
-var double_elixir := false
+var elixir_multiplier := 1
+var king_activated := {true: false, false: false}
+var crowns_player := 0
+var crowns_enemy := 0
 var timer_label: Label
 var projectiles: Array[Dictionary] = []
 
@@ -138,17 +141,18 @@ func _process(delta: float) -> void:
 
 	_update_match_clock(delta)
 	elixir_timer += delta
-	var player_elixir_interval := 0.9 if double_elixir else 1.8
-	if elixir_timer >= player_elixir_interval:
-		elixir_timer = 0.0
-		elixir = mini(elixir + 1, MAX_ELIXIR)
-		_update_ui()
+	var elixir_interval := 1.8 / float(elixir_multiplier)
+	while elixir_timer >= elixir_interval:
+		elixir_timer -= elixir_interval
+		if elixir < MAX_ELIXIR:
+			elixir = minf(elixir + 1.0, float(MAX_ELIXIR))
+			_update_ui()
 
 	bot_elixir_timer += delta
-	var bot_elixir_interval := 1.0 if double_elixir else 2.0
-	if bot_elixir_timer >= bot_elixir_interval:
-		bot_elixir_timer = 0.0
-		bot_elixir = mini(bot_elixir + 1, MAX_ELIXIR)
+	while bot_elixir_timer >= elixir_interval:
+		bot_elixir_timer -= elixir_interval
+		if bot_elixir < MAX_ELIXIR:
+			bot_elixir = minf(bot_elixir + 1.0, float(MAX_ELIXIR))
 
 	bot_timer += delta
 	if bot_timer >= 1.0:
@@ -464,6 +468,9 @@ func _update_towers(delta: float) -> void:
 			towers[i] = data
 			continue
 		data["cooldown"] = maxf(float(data["cooldown"]) - delta, 0.0)
+			if bool(data["is_king"]) and not bool(data.get("active", false)):
+			towers[i] = data
+			continue
 		var target_list: Array[Dictionary] = enemy_units if bool(data["is_player"]) else player_units
 		var target_index := _nearest_living_unit(target_list, node.position, TOWER_RANGE)
 		if target_index >= 0 and float(data["cooldown"]) <= 0.0:
@@ -495,6 +502,8 @@ func _damage_tower(index: int, damage: float) -> void:
 		if bool(data["is_king"]):
 			game_over = true
 			message_label.text = "ПОБЕДА!" if not bool(data["is_player"]) else "ПОРАЖЕНИЕ"
+		else:
+			_activate_king_tower(bool(data["is_player"]))
 	towers[index] = data
 
 func _cleanup_dead_units() -> void:
@@ -577,6 +586,7 @@ func _add_tower(tower_name: String, tower_position: Vector3, color: Color, is_pl
 		"is_king": is_king,
 		"cooldown": 0.5,
 		"health_fill": health_fill,
+		"active": not is_king,
 		"dead": false
 	})
 
@@ -598,8 +608,8 @@ func _add_box(box_name: String, box_size: Vector3, box_position: Vector3, color:
 
 func _update_ui() -> void:
 	if is_instance_valid(elixir_label):
-		var prefix := "ЭЛИКСИР ×2: " if double_elixir else "ЭЛИКСИР: "
-		elixir_label.text = prefix + "%d / %d" % [elixir, MAX_ELIXIR]
+		var multiplier_text := " ×3" if elixir_multiplier == 3 else (" ×2" if elixir_multiplier == 2 else "")
+		elixir_label.text = "ЭЛИКСИР%s: %d / %d" % [multiplier_text, int(floor(elixir)), MAX_ELIXIR]
 
 func _movement_waypoint(from_position: Vector3, target_position: Vector3) -> Vector3:
 	var from_side := signf(from_position.z)
@@ -680,27 +690,63 @@ func _spawn_hit_effect(at_position: Vector3, color: Color) -> void:
 
 func _update_match_clock(delta: float) -> void:
 	if in_overtime:
-		overtime_left -= delta
+		overtime_left = maxf(overtime_left - delta, 0.0)
 		if overtime_left <= 0.0:
 			_finish_match_by_tower_health()
 	else:
-		match_time_left -= delta
-		if match_time_left <= 60.0 and not double_elixir:
-			double_elixir = true
-			message_label.text = "ДВОЙНОЙ ЭЛИКСИР!"
-			_update_ui()
+		match_time_left = maxf(match_time_left - delta, 0.0)
 		if match_time_left <= 0.0:
-			match_time_left = 0.0
-			var blue_towers := _living_tower_count(true)
-			var red_towers := _living_tower_count(false)
-			if blue_towers != red_towers:
-				game_over = true
-				message_label.text = "ПОБЕДА ПО КОЛИЧЕСТВУ БАШЕН!" if blue_towers > red_towers else "ПОРАЖЕНИЕ ПО КОЛИЧЕСТВУ БАШЕН"
+			var player_crowns := _crown_count(true)
+			var enemy_crowns := _crown_count(false)
+			if player_crowns != enemy_crowns:
+				_finish_match(player_crowns > enemy_crowns, "ПО КОРОНАМ")
 			else:
 				in_overtime = true
-				overtime_left = 60.0
+				overtime_left = 120.0
 				message_label.text = "ДОПОЛНИТЕЛЬНОЕ ВРЕМЯ!"
+	_update_elixir_phase()
 	_update_match_clock_label()
+
+func _update_elixir_phase() -> void:
+	var next_multiplier := 1
+	if in_overtime:
+		next_multiplier = 3 if overtime_left <= 60.0 else 2
+	elif match_time_left <= 60.0:
+		next_multiplier = 2
+	if next_multiplier != elixir_multiplier:
+		elixir_multiplier = next_multiplier
+		if elixir_multiplier == 2:
+			message_label.text = "ДВОЙНОЙ ЭЛИКСИР!"
+		elif elixir_multiplier == 3:
+			message_label.text = "ТРОЙНОЙ ЭЛИКСИР!"
+		_update_ui()
+
+func _crown_count(player_side: bool) -> int:
+	var count := 0
+	for tower_data in towers:
+		if bool(tower_data["is_player"]) == player_side:
+			continue
+		if not bool(tower_data["is_king"]) and bool(tower_data.get("dead", false)):
+			count += 1
+	return count
+
+func _finish_match(player_won: bool, reason: String) -> void:
+	game_over = true
+	message_label.text = ("ПОБЕДА " if player_won else "ПОРАЖЕНИЕ ") + reason
+
+func _activate_king_tower(player_side: bool) -> void:
+	if bool(king_activated[player_side]):
+		return
+	king_activated[player_side] = true
+	for i in range(towers.size()):
+		var data: Dictionary = towers[i]
+		if bool(data["is_player"]) == player_side and bool(data["is_king"]):
+			data["active"] = true
+			data["cooldown"] = 0.0
+			towers[i] = data
+			var tower_node: Node3D = data["node"]
+			if is_instance_valid(tower_node):
+				_spawn_hit_effect(tower_node.global_position + Vector3(0, 2.0, 0), Color(1.0, 0.85, 0.25))
 
 func _living_tower_count(player_side: bool) -> int:
 	var count := 0
@@ -710,19 +756,27 @@ func _living_tower_count(player_side: bool) -> int:
 	return count
 
 func _finish_match_by_tower_health() -> void:
-	game_over = true
-	var blue_hp := 0.0
-	var red_hp := 0.0
+	var player_crowns := _crown_count(true)
+	var enemy_crowns := _crown_count(false)
+	if player_crowns != enemy_crowns:
+		_finish_match(player_crowns > enemy_crowns, "ПО КОРОНАМ")
+		return
+	var player_lowest_ratio := 1.0
+	var enemy_lowest_ratio := 1.0
 	for tower_data in towers:
+		if bool(tower_data["is_king"]) or bool(tower_data.get("dead", false)):
+			continue
+		var ratio := float(tower_data["hp"]) / maxf(float(tower_data["max_hp"]), 1.0)
 		if bool(tower_data["is_player"]):
-			blue_hp += float(tower_data["hp"])
+			player_lowest_ratio = minf(player_lowest_ratio, ratio)
 		else:
-			red_hp += float(tower_data["hp"])
-	if blue_hp > red_hp:
-		message_label.text = "ПОБЕДА ПО ЗДОРОВЬЮ БАШЕН!"
-	elif red_hp > blue_hp:
-		message_label.text = "ПОРАЖЕНИЕ ПО ЗДОРОВЬЮ БАШЕН"
+			enemy_lowest_ratio = minf(enemy_lowest_ratio, ratio)
+	if player_lowest_ratio < enemy_lowest_ratio:
+		_finish_match(false, "ПО ЗДОРОВЬЮ БАШЕН")
+	elif enemy_lowest_ratio < player_lowest_ratio:
+		_finish_match(true, "ПО ЗДОРОВЬЮ БАШЕН")
 	else:
+		game_over = true
 		message_label.text = "НИЧЬЯ!"
 
 func _update_match_clock_label() -> void:
