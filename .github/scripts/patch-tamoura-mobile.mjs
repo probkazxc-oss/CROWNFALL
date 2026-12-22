@@ -263,7 +263,7 @@ replaceMainOnce(
   "const audio = new SoundEngine();",
   `const audio = new SoundEngine();
 
-const perfEnabled = new URLSearchParams(location.search).get("perf") === "1";
+const perfEnabled = true; // Temporary diagnostic APK: remove the overlay after collecting device data.
 setSimulationProfiling(perfEnabled);
 let perfPanel: HTMLPreElement | null = null;
 let perfFps = 60;
@@ -336,15 +336,15 @@ replaceMainOnce(
       const gfx = scene.getDiagnostics();
       perfPanel.textContent = [
         "CROWNFALL PERF  (?perf=1)",
-        `FPS: ${perfFps.toFixed(1)}  frame: ${elapsedFrameMs.toFixed(1)} ms`,
-        `sim/frame: ${perfSimMs.toFixed(2)} ms  ticks: ${perfTicks}`,
-        `bot: ${perfBotMs.toFixed(2)}  sync: ${perfSyncMs.toFixed(2)} ms`,
-        `render: ${perfRenderMs.toFixed(2)}  HUD: ${perfHudMs.toFixed(2)} ms`,
-        `target: ${sim.targetMs.toFixed(2)}  collision: ${sim.collisionMs.toFixed(2)} ms/tick`,
-        `pairs/tick: ${sim.collisionPairs}  units: ${battle.entities.length}  shots: ${battle.projectiles.length}`,
-        `draw calls: ${gfx.drawCalls}  tris: ${gfx.triangles}`,
-        `effects: ${gfx.effects}  dying: ${gfx.dying}  particles: ${gfx.particles}`,
-        `GPU resources: geo ${gfx.geometries} / tex ${gfx.textures}`,
+        "FPS: " + perfFps.toFixed(1) + "  frame: " + elapsedFrameMs.toFixed(1) + " ms",
+        "sim/frame: " + perfSimMs.toFixed(2) + " ms  ticks: " + perfTicks,
+        "bot: " + perfBotMs.toFixed(2) + "  sync: " + perfSyncMs.toFixed(2) + " ms",
+        "render: " + perfRenderMs.toFixed(2) + "  HUD: " + perfHudMs.toFixed(2) + " ms",
+        "tick: " + sim.tickMs.toFixed(2) + "  target: " + sim.targetMs.toFixed(2) + " ms",
+        "collision: " + sim.collisionMs.toFixed(2) + " ms  pairs/tick: " + sim.collisionPairs,
+        "projectiles: " + sim.projectileMs.toFixed(2) + " ms  units: " + battle.entities.length + "  shots: " + battle.projectiles.length,
+        "draw calls: " + gfx.drawCalls + "  tris: " + gfx.triangles,
+        "effects: " + gfx.effects + "  dying: " + gfx.dying + "  particles: " + gfx.particles,
       ].join("\\n");
       perfLastPaint = now;
     }
