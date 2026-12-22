@@ -435,3 +435,297 @@ fs.writeFileSync(stressTestFile, stressTestSource + "\n");
 console.log("Added deterministic dense-battle regression test (120 deployed swarm units).");
 
 console.log("Applied CROWNFALL mobile performance tier and opt-in battle diagnostics");
+
+// Second mobile-performance pass plus Android-hosted LAN support.
+function replaceStrict(source, before, after, label) {
+  const count = source.split(before).length - 1;
+  if (count !== 1) throw new Error("Expected exactly one match for " + label + ", found " + count + ". Refusing a partial patch.");
+  return source.replace(before, after);
+}
+
+// Profiling is opt-in. Normal APK sessions do not allocate or paint the diagnostics overlay.
+let optMain = fs.readFileSync("upstream/src/main.ts", "utf8");
+optMain = replaceStrict(optMain, "const perfEnabled = true; // Temporary diagnostic APK: remove the overlay after collecting device data.", 'const perfEnabled = new URLSearchParams(location.search).get("perf") === "1";', "disable always-on profiling");
+fs.writeFileSync("upstream/src/main.ts", optMain);
+
+// Keep one reusable ID map on the renderer instead of allocating a Map and mapped array every frame.
+let optScene = fs.readFileSync("upstream/src/render3d/scene3d.ts", "utf8");
+optScene = replaceStrict(optScene, "  private readonly views = new Map<number, EntityView>();", '  private readonly views = new Map<number, EntityView>();\n  private readonly entityLookup = new Map<number, BattleState["entities"][number]>();', "persistent renderer entity map");
+optScene = replaceStrict(optScene, "    const entityById = new Map(state.entities.map((entity) => [entity.id, entity]));\n    this.syncProjectiles(state, entityById);", "    this.entityLookup.clear();\n    for (const entity of state.entities) this.entityLookup.set(entity.id, entity);\n    this.syncProjectiles(state, this.entityLookup);", "reuse renderer entity map");
+const staleEntityLookups = "entityById.get(e.targetId ?? -1)";
+const staleEntityLookupCount = optScene.split(staleEntityLookups).length - 1;
+if (staleEntityLookupCount !== 4) throw new Error("Expected four render target lookups to reuse the persistent map, found " + staleEntityLookupCount);
+optScene = optScene.split(staleEntityLookups).join("this.entityLookup.get(e.targetId ?? -1)");
+
+optScene = replaceStrict(optScene, "/** Unlit hot material: ignores lights and skips tone mapping. */",
+  'const sharedRenderGeometries = new Map<string, THREE.BufferGeometry>();\nfunction sharedRenderGeometry<T extends THREE.BufferGeometry>(key: string, create: () => T): T {\n  let geometry = sharedRenderGeometries.get(key);\n  if (!geometry) {\n    geometry = create();\n    geometry.userData.shared = true;\n    sharedRenderGeometries.set(key, geometry);\n  }\n  return geometry as T;\n}\n\n/** Unlit hot material: ignores lights and skips tone mapping. */',
+  "shared geometry cache helper");
+
+optScene = replaceStrict(optScene, "    new THREE.RingGeometry(e.radius * 0.78, e.radius * 0.9, 24),", '    sharedRenderGeometry("troop-contact-ring", () => new THREE.RingGeometry(0.78, 0.9, 24)),', "share troop ring geometry");
+optScene = replaceStrict(optScene, "  ring.rotation.x = -Math.PI / 2;\n  ring.position.y = 0.02;", "  ring.scale.setScalar(e.radius);\n  ring.rotation.x = -Math.PI / 2;\n  ring.position.y = 0.02;", "scale troop ring");
+optScene = replaceStrict(optScene, "      new THREE.CircleGeometry(e.radius * 0.8, 20),", '      sharedRenderGeometry("flyer-ground-shadow", () => new THREE.CircleGeometry(0.8, 20)),', "share flyer shadow geometry");
+optScene = replaceStrict(optScene, "    blobShadow.rotation.x = -Math.PI / 2;\n    blobShadow.position.y = 0.025;", "    blobShadow.scale.setScalar(e.radius);\n    blobShadow.rotation.x = -Math.PI / 2;\n    blobShadow.position.y = 0.025;", "scale flyer shadow geometry");
+optScene = replaceStrict(optScene, "      new THREE.SphereGeometry(1, 16, 12),", '      sharedRenderGeometry("blast-sphere", () => new THREE.SphereGeometry(1, 16, 12)),', "share blast sphere geometry");
+optScene = replaceStrict(optScene, "      new THREE.RingGeometry(0.85, 1, 32),", '      sharedRenderGeometry("blast-ring", () => new THREE.RingGeometry(0.85, 1, 32)),', "share blast ring geometry");
+optScene = replaceStrict(optScene, "      new THREE.CircleGeometry(0.9, 28),", '      sharedRenderGeometry("deploy-flash", () => new THREE.CircleGeometry(0.9, 28)),', "share deploy flash geometry");
+
+const oldEffectFilter = [
+  "    this.effects = this.effects.filter((f) => {",
+  "      if (f.delay > 0) {",
+  "        f.delay -= dt;",
+  "        if (f.delay > 0) return true;",
+  "        f.obj.visible = true;",
+  "      }",
+  "      f.ttl -= dt;",
+  "      if (f.ttl <= 0) {",
+  "        this.scene.remove(f.obj);",
+  "        disposeDeep(f.obj);",
+  "        return false;",
+  "      }",
+  "      f.update(f.ttl / f.ttl0);",
+  "      return true;",
+  "    });"
+].join("\n");
+const newEffectFilter = [
+  "    let effectWrite = 0;",
+  "    for (let effectRead = 0; effectRead < this.effects.length; effectRead++) {",
+  "      const f = this.effects[effectRead];",
+  "      if (f.delay > 0) {",
+  "        f.delay -= dt;",
+  "        if (f.delay > 0) { this.effects[effectWrite++] = f; continue; }",
+  "        f.obj.visible = true;",
+  "      }",
+  "      f.ttl -= dt;",
+  "      if (f.ttl <= 0) { this.scene.remove(f.obj); disposeDeep(f.obj); continue; }",
+  "      f.update(f.ttl / f.ttl0);",
+  "      this.effects[effectWrite++] = f;",
+  "    }",
+  "    this.effects.length = effectWrite;"
+].join("\n");
+optScene = replaceStrict(optScene, oldEffectFilter, newEffectFilter, "in-place render effects");
+
+const oldDyingFilter = [
+  "    this.dying = this.dying.filter((d) => {",
+  "      d.t += dt;",
+  "      const f = Math.min(1, d.t / d.duration);",
+  "      if (f >= 1) {",
+  "        this.scene.remove(d.view.root);",
+  "        disposeDeep(d.view.root);",
+  "        return false;",
+  "      }",
+  "      const ease = f * f;",
+  "      d.view.root.rotation.z = d.topple * ease;",
+  "      d.view.root.position.y = d.view.isTroop ? -0.3 * ease : -1.6 * ease;",
+  "      for (const mat of d.fadeMats) mat.opacity = 1 - f;",
+  "      return true;",
+  "    });"
+].join("\n");
+const newDyingFilter = [
+  "    let dyingWrite = 0;",
+  "    for (let dyingRead = 0; dyingRead < this.dying.length; dyingRead++) {",
+  "      const d = this.dying[dyingRead];",
+  "      d.t += dt;",
+  "      const f = Math.min(1, d.t / d.duration);",
+  "      if (f >= 1) { this.scene.remove(d.view.root); disposeDeep(d.view.root); continue; }",
+  "      const ease = f * f;",
+  "      d.view.root.rotation.z = d.topple * ease;",
+  "      d.view.root.position.y = d.view.isTroop ? -0.3 * ease : -1.6 * ease;",
+  "      for (const mat of d.fadeMats) mat.opacity = 1 - f;",
+  "      this.dying[dyingWrite++] = d;",
+  "    }",
+  "    this.dying.length = dyingWrite;"
+].join("\n");
+optScene = replaceStrict(optScene, oldDyingFilter, newDyingFilter, "in-place render deaths");
+fs.writeFileSync("upstream/src/render3d/scene3d.ts", optScene);
+
+// Compact timed simulation arrays in place at 30 Hz; relative order is preserved.
+let optSim = fs.readFileSync("upstream/src/game/sim.ts", "utf8");
+optSim = replaceStrict(optSim, [
+  "  for (const effect of state.effects) effect.ttl -= dt;",
+  "  state.effects = state.effects.filter((f) => f.ttl > 0);",
+  "",
+  "  for (const zone of state.buffZones) zone.ttl -= dt;",
+  "  state.buffZones = state.buffZones.filter((z) => z.ttl > 0);"
+].join("\n"), [
+  "  let effectWrite = 0;",
+  "  for (let effectRead = 0; effectRead < state.effects.length; effectRead++) {",
+  "    const effect = state.effects[effectRead];",
+  "    effect.ttl -= dt;",
+  "    if (effect.ttl > 0) state.effects[effectWrite++] = effect;",
+  "  }",
+  "  state.effects.length = effectWrite;",
+  "",
+  "  let zoneWrite = 0;",
+  "  for (let zoneRead = 0; zoneRead < state.buffZones.length; zoneRead++) {",
+  "    const zone = state.buffZones[zoneRead];",
+  "    zone.ttl -= dt;",
+  "    if (zone.ttl > 0) state.buffZones[zoneWrite++] = zone;",
+  "  }",
+  "  state.buffZones.length = zoneWrite;"
+].join("\n"), "in-place simulation effects and zones");
+
+// Preserve the pair ordering and exact overlap checks while removing the temporary solids array.
+optSim = replaceStrict(optSim, [
+  "  const solids = state.entities.filter((e) => e.hp > 0);",
+  "  for (let pass = 0; pass < 2; pass++) {",
+  "    for (let i = 0; i < solids.length; i++) {",
+  "      for (let j = i + 1; j < solids.length; j++) {",
+  "        if (simulationProfilingEnabled) simulationDiagnostics.collisionPairs++;",
+  "        const a = solids[i];",
+  "        const b = solids[j];"
+].join("\n"), [
+  "  for (let pass = 0; pass < 2; pass++) {",
+  "    for (let i = 0; i < state.entities.length; i++) {",
+  "      const a = state.entities[i];",
+  "      if (a.hp <= 0) continue;",
+  "      for (let j = i + 1; j < state.entities.length; j++) {",
+  "        const b = state.entities[j];",
+  "        if (b.hp <= 0) continue;",
+  "        if (simulationProfilingEnabled) simulationDiagnostics.collisionPairs++;"
+].join("\n"), "allocation-free collision candidate traversal");
+fs.writeFileSync("upstream/src/game/sim.ts", optSim);
+
+// Native bridge API is bundled into the web app but implemented only by the Android host.
+fs.mkdirSync("upstream/src/net", { recursive: true });
+fs.writeFileSync("upstream/src/net/localRelay.ts", [
+  'import { registerPlugin } from "@capacitor/core";',
+  "",
+  "export interface LocalRelayPlugin {",
+  "  startServer(options: { port: number }): Promise<{ port: number; addresses: string[] }> ;",
+  "  stopServer(): Promise<{ stopped: boolean }> ;",
+  "}",
+  "",
+  'export const LocalRelay = registerPlugin<LocalRelayPlugin>("LocalRelay");',
+  ""
+].join("\n"));
+
+let networkMain = fs.readFileSync("upstream/src/main.ts", "utf8");
+networkMain = replaceStrict(networkMain, 'import { RoomClient, type NetSocket } from "./net/roomClient";', 'import { RoomClient, type NetSocket } from "./net/roomClient";\nimport { Capacitor } from "@capacitor/core";\nimport { LocalRelay } from "./net/localRelay";', "native relay imports");
+const connectStart = networkMain.indexOf("function connectRoom(): RoomClient {");
+const lobbyStart = networkMain.indexOf("function openFriendLobby(deck: CardId[]): void {");
+if (connectStart < 0 || lobbyStart <= connectStart) throw new Error("Could not find LAN connection helper/lobby boundaries; refusing partial patch.");
+networkMain = networkMain.slice(0, connectStart) + [
+  "function connectRoom(host = location.hostname): RoomClient {",
+  '  const sock = new WebSocket("ws://" + host + ":3110") as unknown as NetSocket;',
+  "  return new RoomClient(sock);",
+  "}",
+  "",
+].join("\n") + networkMain.slice(lobbyStart);
+const lobbyEnd = networkMain.indexOf("function showPicker(): void {");
+if (lobbyEnd < 0) throw new Error("Could not find friend lobby end boundary; refusing partial patch.");
+const newLobby = [
+  "function openFriendLobby(deck: CardId[]): void {",
+  "  pickerRoot.innerHTML = \"\";",
+  "  const title = document.createElement(\"h2\");",
+  '  title.textContent = "Play a Friend";',
+  "  pickerRoot.appendChild(title);",
+  "",
+  '  const nativeAndroid = Capacitor.isNativePlatform();',
+  '  const hint = document.createElement("p");',
+  '  hint.className = "lobby-hint";',
+  '  hint.textContent = nativeAndroid ? "Host a room on this phone, or join your friend using their Wi-Fi IP. Both phones must share Wi-Fi or a hotspot." : "Both players must use the same Wi-Fi and the computer running the LAN relay.";',
+  "  pickerRoot.appendChild(hint);",
+  '  const status = document.createElement("div");',
+  '  status.className = "lobby-status";',
+  "  pickerRoot.appendChild(status);",
+  "",
+  '  const ipInput = document.createElement("input");',
+  '  ipInput.className = "code-input";',
+  '  ipInput.placeholder = "Friend Wi-Fi IP (e.g. 192.168.1.20)";',
+  '  ipInput.autocomplete = "off";',
+  '  ipInput.inputMode = "decimal";',
+  '  ipInput.setAttribute("aria-label", "Friend phone Wi-Fi IPv4 address");',
+  "  if (nativeAndroid) pickerRoot.appendChild(ipInput);",
+  "",
+  '  const createBtn = document.createElement("button");',
+  '  createBtn.className = "battle-btn";',
+  '  createBtn.textContent = "Host a game";',
+  "  pickerRoot.appendChild(createBtn);",
+  '  const joinRow = document.createElement("div");',
+  '  joinRow.className = "join-row";',
+  '  const codeInput = document.createElement("input");',
+  '  codeInput.className = "code-input";',
+  '  codeInput.placeholder = "ROOM CODE";',
+  '  codeInput.maxLength = 5;',
+  '  codeInput.autocapitalize = "characters";',
+  '  const joinBtn = document.createElement("button");',
+  '  joinBtn.className = "battle-btn join";',
+  '  joinBtn.textContent = "Join";',
+  "  joinRow.append(codeInput, joinBtn);",
+  "  pickerRoot.appendChild(joinRow);",
+  '  const backBtn = document.createElement("button");',
+  '  backBtn.className = "back-btn";',
+  '  backBtn.textContent = "← Back";',
+  "  pickerRoot.appendChild(backBtn);",
+  "",
+  "  let client: RoomClient | null = null;",
+  '  let hostAddress = "";',
+  "  const wire = (c: RoomClient): void => {",
+  "    client = c;",
+  '    c.onCreated = (code) => { status.textContent = nativeAndroid ? "Host IP: " + hostAddress + ":3110\\nRoom code: " + code + "\\nShare both with your friend." : "Room code: " + code + ". Tell your friend, then wait…"; };',
+  "    c.onStart = (p) => {",
+  "      closeDeckPicker();",
+  "      startOnlineMatch(c, p.role, p.hostDeck, p.guestDeck, p.mode);",
+  "    };",
+  "    c.onError = (reason) => {",
+  "      client = null;",
+  "      createBtn.disabled = false;",
+  '      status.textContent = reason === "no-such-room" ? "No game with that code." : reason === "room-full" ? "That game is already full." : "Could not join that game.";',
+  "    };",
+  '    c.onPeerLeft = () => { status.textContent = "Your friend left the game."; };',
+  "    c.onClose = () => {",
+  "      if (mode !== \"online\") {",
+  "        client = null;",
+  "        createBtn.disabled = false;",
+  '        status.textContent = "Could not reach the game server. Check Wi-Fi and the host IP.";',
+  "      }",
+  "    };",
+  "  };",
+  "",
+  '  createBtn.addEventListener("click", () => {',
+  "    if (client) return;",
+  "    createBtn.disabled = true;",
+  "    const netMode = netGameMode();",
+  "    const hostDeck = netMode.mirror ? botDeck() : deck;",
+  "    const startRoom = (host: string): void => {",
+  "      const c = connectRoom(host);",
+  "      wire(c);",
+  "      c.create(hostDeck, { elixirRate: netMode.elixirRate, mirror: netMode.mirror });",
+  "    };",
+  "    if (nativeAndroid) {",
+  '      status.textContent = "Starting the local server on this phone…";',
+  "      void LocalRelay.startServer({ port: 3110 }).then((result) => {",
+  '        hostAddress = result.addresses[0] ?? "";',
+  '        if (!hostAddress) throw new Error("No Wi-Fi IPv4 address found. Enable Wi-Fi or your hotspot first.");',
+  '        status.textContent = "Server ready at " + hostAddress + ":3110. Creating room…";',
+  '        startRoom("127.0.0.1");',
+  "      }).catch((error: unknown) => {",
+  "        client = null;",
+  "        createBtn.disabled = false;",
+  '        status.textContent = error instanceof Error ? error.message : "Could not start the local server.";',
+  "      });",
+  "      return;",
+  "    }",
+  '    status.textContent = "Connecting to the computer LAN relay…";',
+  "    startRoom(location.hostname);",
+  "  });",
+  "",
+  '  joinBtn.addEventListener("click", () => {',
+  '    const code = codeInput.value.trim().toUpperCase();',
+  '    if (!code) { status.textContent = "Type your friend\'s room code first."; return; }',
+  '    const host = nativeAndroid ? ipInput.value.trim() : location.hostname;',
+  '    const ipv4 = /^(?:(?:25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d)\\.){3}(?:25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d)$/.test(host);',
+  '    if (nativeAndroid && !ipv4) { status.textContent = "Enter the host phone Wi-Fi IPv4 address."; return; }',
+  '    if (client) client.leave();',
+  '    status.textContent = "Connecting to " + host + ":3110…";',
+  "    const c = connectRoom(host);",
+  "    wire(c);",
+  "    c.join(code, deck);",
+  "  });",
+  '  backBtn.addEventListener("click", () => { client?.leave(); openDeckPicker({ mode: "battle" }); });',
+  "}",
+  ""
+].join("\n");
+networkMain = networkMain.slice(0, networkMain.indexOf("function openFriendLobby(deck: CardId[]): void {")) + newLobby + networkMain.slice(lobbyEnd);
+fs.writeFileSync("upstream/src/main.ts", networkMain);
+console.log("Applied mobile hot-path optimizations and Android-hosted LAN lobby.");

@@ -5,9 +5,11 @@ on:
   push:
     branches:
       - tamoura-mobile
+      - lan-coop-performance
     paths:
       - ".github/workflows/tamoura-android.yml"
       - ".github/scripts/patch-tamoura-mobile.mjs"
+      - ".github/scripts/install-android-lan-relay.mjs"
       - "docs/TAMOURA_ANDROID_PORT.md"
   workflow_dispatch:
 
@@ -39,7 +41,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: Tamoura/clash-royale-clone
-          ref: main
+          ref: 23b483e5c21b4473c32e2a4bbeaca3201c32b18a
           path: upstream
 
       # Apply changes only to the checked-out upstream workspace; never mutate the upstream repository.
@@ -79,6 +81,10 @@ jobs:
         working-directory: upstream
         run: npm ci
 
+      - name: Install Capacitor dependencies
+        working-directory: upstream
+        run: npm install --no-save @capacitor/core@7.4.3 @capacitor/cli@7.4.3 @capacitor/android@7.4.3
+
       - name: Run upstream simulation tests
         working-directory: upstream
         run: npm test
@@ -90,16 +96,17 @@ jobs:
       - name: Add Capacitor Android wrapper
         working-directory: upstream
         run: |
-          npm install --no-save @capacitor/core@7.4.3 @capacitor/cli@7.4.3 @capacitor/android@7.4.3
           cat > capacitor.config.json <<'EOF'
           {
             "appId": "com.crownfall.game",
             "appName": "CROWNFALL",
             "webDir": "dist",
-            "bundledWebRuntime": false
+            "bundledWebRuntime": false,
+            "androidScheme": "http"
           }
           EOF
           npx cap add android
+          node ../.github/scripts/install-android-lan-relay.mjs
           npx cap sync android
 
       - name: Build debug APK
