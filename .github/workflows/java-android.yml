@@ -7,7 +7,7 @@ on:
       - ".github/workflows/java-android.yml"
   workflow_dispatch:
 permissions:
-  contents: read
+  contents: write
 concurrency:
   group: crownfall-java-android
   cancel-in-progress: false
@@ -48,10 +48,13 @@ jobs:
           test -s "$APK"
           file "$APK"
           "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK" | grep "com.crownfall.java"
-      - name: Upload debug APK
-        uses: actions/upload-artifact@v4
+      - name: Publish APK to private GitHub Release
+        uses: softprops/action-gh-release@v2
         with:
-          name: CROWNFALL-Java-Android-debug
-          path: java-client/android/build/outputs/apk/debug/android-debug.apk
-          if-no-files-found: error
-          retention-days: 14
+          tag_name: java-android-debug
+          name: CROWNFALL Java Android debug
+          body: "Latest verified debug APK for the java-libgdx branch. This is a private development build."
+          prerelease: true
+          make_latest: false
+          overwrite_files: true
+          files: java-client/android/build/outputs/apk/debug/android-debug.apk
