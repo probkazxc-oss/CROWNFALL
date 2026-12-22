@@ -21,6 +21,8 @@ jobs:
     steps:
       - name: Checkout CROWNFALL migration branch
         uses: actions/checkout@v4
+        with:
+          ref: unity-migration
 
       - name: Checkout pinned Unity base project
         uses: actions/checkout@v4
