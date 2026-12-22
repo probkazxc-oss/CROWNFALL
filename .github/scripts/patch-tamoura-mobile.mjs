@@ -333,9 +333,14 @@ replaceMainOnce(
   perfHudMs = 0;
   perfTicks = 0;
   const frameIntervalMs = Math.max(0.01, now - last);
-  const dt = Math.min(0.25, frameIntervalMs / 1000);`,
+  const dt = Math.min(0.25, frameIntervalMs / 1000);
+  last = now;`,
   "frame profiling start",
 );
+const frameLastUpdateCount = diagnosticsMainSource.split("  last = now;").length - 1;
+if (frameLastUpdateCount !== 1) {
+  throw new Error(`Expected exactly one frame timestamp update after calculating dt, found ${frameLastUpdateCount}. Refusing a build with an accumulating frame delta.`);
+}
 const tickCall = "        tick(battle, SIM_DT);";
 const tickCount = diagnosticsMainSource.split(tickCall).length - 1;
 if (tickCount !== 2) {
