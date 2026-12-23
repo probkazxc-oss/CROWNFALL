@@ -744,6 +744,14 @@ const newLobby = [
   ""
 ].join("\n");
 networkMain = networkMain.slice(0, networkMain.indexOf("function openFriendLobby(deck: CardId[]): void {")) + newLobby + networkMain.slice(lobbyEnd);
-networkMain = replaceStrict(,  networkMain,,  "  online?.client.leave();\n  online = null;",,  "  online?.client.leave();\n  online = null;\n  if (Capacitor.isNativePlatform()) void LocalRelay.stopServer().catch(() => undefined);",,  "stop Android LAN relay after match",,);
+networkMain = replaceStrict(
+  networkMain,
+  "  online?.client.leave();\n  online = null;",
+  "  online?.client.leave();\n  online = null;\n  if (Capacitor.isNativePlatform()) void LocalRelay.stopServer().catch(() => undefined);",
+  "stop Android LAN relay after match",
+);
+if (!networkMain.includes("Host IP options:") || !networkMain.includes("stopServer().catch")) {
+  throw new Error("Android LAN lobby or relay shutdown patch was not applied completely.");
+}
 fs.writeFileSync("upstream/src/main.ts", networkMain);
 console.log("Applied mobile hot-path optimizations and Android-hosted LAN lobby.");
