@@ -12,7 +12,7 @@
 
 1. This is a browser game, not a native Android project. The Android experiment wraps the built web app with Capacitor.
 2. The solo AI battle is local to the app. It should not need a network connection once packaged, but this must be verified on a real phone.
-3. Android friend matches now use an embedded WebSocket relay hosted by one phone. The host chooses **Host a game**, then shares the displayed Wi-Fi IPv4 address and room code. The other phone enters the host IPv4 address **without `:3110`** plus the room code using **Join**; the app adds port 3110 automatically. Both devices must be on the same Wi-Fi network or one phone's hotspot; no internet server or PC is required. The host app must stay running in the foreground while hosting. The browser/desktop development route still uses `npm run play` and its Node.js relay.
+3. Android friend matches now use an embedded WebSocket relay hosted by one phone. The host chooses **Host a game**, then shares the displayed Wi-Fi IPv4 address and room code. The other phone enters the host IPv4 address **without `:3110`** plus the room code using **Join**; the app adds port 3110 automatically. Both devices must be on the same Wi-Fi network or one phone's hotspot; no internet server or PC is required. The host app must stay running in the foreground while hosting. The Android host advertises only private IPv4 addresses, with Wi-Fi/hotspot interfaces first; if more than one candidate is shown, try them in order. The browser/desktop development route still uses `npm run play` and its Node.js relay.
 4. The upstream repository currently has no LICENSE file. Do not publish, redistribute, or merge upstream source into a public derivative until its author clarifies reuse permissions. The build workflow is retained in this private repository for technical evaluation only.
 5. The upstream project is not an exact Supercell client and uses original low-poly art/audio.
 
@@ -34,7 +34,7 @@ The private Android build applies a guarded patch from `.github/scripts/patch-ta
 - Steady-state allocations: the renderer reuses its entity lookup map; effect/death lists and simulation TTL lists compact in place; troop rings, flyer shadows, blast meshes and deploy flashes reuse immutable geometry. Profiling UI is opt-in with `?perf=1`, not active in normal play.
 - These changes must pass the upstream suite and dense-battle regression tests before an APK is accepted.
 
-These are code-level optimizations. Actual FPS, temperature and battery impact still need comparison on the user's phone during a quiet arena and a crowded battle.
+These are code-level optimizations. The latest CI run passed the dense-battle regression test, but actual FPS, temperature, battery impact and hotspot connectivity still need comparison on physical phones during a quiet arena and a crowded battle.
 
 CRForge reference (Apache-2.0): https://github.com/voonhous/crforge/tree/30aa3d558bb6448ee00484218a42ed0860178905. Its documented per-tick spatial buckets, targeting queries, and JMH benchmark methodology informed the investigation. CROWNFALL does not copy CRForge source or proprietary Clash Royale data; the current first pass uses independent, semantics-preserving TypeScript changes. A full spatial grid is deferred until candidate ordering and mid-tick movement can be proven equivalent.
 
@@ -54,6 +54,6 @@ Pipeline:
 - Solo battle can be played from start to result screen.
 - Close/reopen preserves profile/deck state.
 - Airplane mode test confirms the solo battle works offline.
-- LAN mode is not considered complete until the relay is hosted by one Android device or replaced by a peer-to-peer transport.
+- Two-device acceptance test remains outstanding: enable the first phone's hotspot, create a room, connect the second phone to that hotspot, enter one of the host's displayed private IPv4 addresses plus the room code, then verify both players can deploy cards, checksum sync stays clean, and disconnects are handled. A successful Android build alone does not prove radio-level connectivity.
 
 Build trigger commit: `$(date -u +%Y-%m-%dT%H:%M:%SZ)`.
