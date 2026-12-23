@@ -147,7 +147,7 @@ const pluginSource = [
 '            Enumeration<InetAddress> addresses = network.getInetAddresses();',
 '            while (addresses.hasMoreElements()) {',
 '                InetAddress address = addresses.nextElement();',
-'                if (!(address instanceof Inet4Address) || address.isLoopbackAddress() || address.isLinkLocalAddress()) continue;',
+'                if (!(address instanceof Inet4Address) || address.isLoopbackAddress() || address.isLinkLocalAddress() || !address.isSiteLocalAddress()) continue;',
 '                String value = address.getHostAddress();',
 '                List<String> target = preferred ? wifi : other;',
 '                if (!target.contains(value)) target.add(value);',
