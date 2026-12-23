@@ -607,7 +607,7 @@ fs.writeFileSync("upstream/src/net/localRelay.ts", [
 // Surface WebSocket connection failures instead of leaving the Android lobby stuck on "Connecting…".
 const roomClientFile = "upstream/src/net/roomClient.ts";
 let roomClientSource = fs.readFileSync(roomClientFile, "utf8");
-roomClientSource = replaceStrict(
+roomClientSource = replaceStrict(roomClientSource,
   "    socket.onclose = () => this.onClose?.();",
   "    socket.onclose = () => this.onClose?.();\n    socket.onerror = () => this.onError?.(\"connection-failed\");",
   "RoomClient WebSocket error callback",
@@ -616,7 +616,7 @@ fs.writeFileSync(roomClientFile, roomClientSource);
 
 const roomClientTestFile = "upstream/src/net/roomClient.test.ts";
 let roomClientTestSource = fs.readFileSync(roomClientTestFile, "utf8");
-roomClientTestSource = replaceStrict(
+roomClientTestSource = replaceStrict(roomClientTestSource,
   '  it("surfaces the room code from a created message", () => {',
   '  it("surfaces WebSocket connection errors", () => {\n    const sock = new FakeSocket();\n    const client = new RoomClient(sock);\n    const onError = vi.fn();\n    client.onError = onError;\n    sock.onerror?.();\n    expect(onError).toHaveBeenCalledWith("connection-failed");\n  });\n\n  it("surfaces the room code from a created message", () => {',
   "RoomClient connection error regression test",
