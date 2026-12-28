@@ -772,12 +772,12 @@ roomClientTestSource = replaceStrict(roomClientTestSource,
 );
 roomClientTestSource = replaceStrict(roomClientTestSource,
   '    expect(sock.last()).toEqual({ t: "create", deck: DECK, mode: MODE });',
-  '    expect(sock.last()).toEqual({ t: "create", deck: DECK, mode: MODE });\\n    sock.emit({ t: "created", code: "LION" });',
+  '    expect(sock.last()).toEqual({ t: "create", deck: DECK, mode: MODE });\n    sock.emit({ t: "created", code: "LION" });',
   "clear create acknowledgement timer in test",
 );
 roomClientTestSource = replaceStrict(roomClientTestSource,
   '    expect(sock.last()).toEqual({ t: "join", code: "LION", deck: DECK });',
-  '    expect(sock.last()).toEqual({ t: "join", code: "LION", deck: DECK });\\n    sock.emit({ t: "error", reason: "no-such-room" });',
+  '    expect(sock.last()).toEqual({ t: "join", code: "LION", deck: DECK });\n    sock.emit({ t: "error", reason: "no-such-room" });',
   "clear join acknowledgement timer in test",
 );
 fs.writeFileSync(roomClientTestFile, roomClientTestSource);
