@@ -57,3 +57,13 @@ Pipeline:
 - Two-device acceptance test remains outstanding: enable the first phone's hotspot, create a room, connect the second phone to that hotspot, enter one of the host's displayed private IPv4 addresses plus the room code, then verify both players can deploy cards, checksum sync stays clean, and disconnects are handled. A successful Android build alone does not prove radio-level connectivity.
 
 Build trigger commit: `$(date -u +%Y-%m-%dT%H:%M:%SZ)`.
+
+
+## LAN connection diagnostics update
+
+- A WebSocket connection attempt now fails visibly after 10 seconds instead of leaving the lobby on an indefinite connecting state.
+- After the socket opens, room creation/join must receive a relay response within 8 seconds; otherwise the lobby explains that the relay did not answer.
+- The lobby distinguishes an unreachable host, a silent relay, an unknown room code, and a full room.
+- Android logs include the host's discovered IPv4 addresses and incoming peer connections. These logs help separate IP/interface problems from room-protocol problems.
+
+These timeouts improve failure detection and troubleshooting; they do not replace the required two-physical-phone hotspot test.
